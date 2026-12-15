@@ -231,7 +231,7 @@ gooaye-analyst/
 - **Google Colab（維持手動觸發）**：Colab T4 GPU 執行階段依賴瀏覽器連線與防自動化機制，維持「每週開啟 `runner.ipynb` 按一次 `Ctrl+F9`」。
 - **程式碼品質要求**：
   - 使用 Python 3.10+ 型別註解（Type Hints）與 `logging` 模組輸出清楚進度。
-  - 所有外部 API（RSS、音檔下載、`yfinance`、Gemini）均需具備基本重試（exponential backoff，最多 3 次）與單筆失敗隔離：單集失敗記 error 後繼續下一集，不寫入 `processed_episodes`，下次自動重跑。
+  - 所有外部 API（RSS、音檔下載、`yfinance`、Gemini）均需具備基本重試（exponential backoff，最多 3 次；例外：Gemini 回 429／503 限流時改用長退避，起始 15 秒、最多 5 次，見 `src/llm.py` 的 `_SLOW`）與單筆失敗隔離：單集失敗記 error 後繼續下一集，不寫入 `processed_episodes`，下次自動重跑。
   - 不將任何 API Key 或 Token 寫入程式碼或日誌中。
 - **測試**：`pytest`。單元測試不得呼叫真實 GPU、LLM、網路；RSS 用存下來的 XML fixture，LLM 與 yfinance 用 mock。本機端對端測試以 `DRY_RUN=true` 加單集實跑（CPU 轉錄可接受較慢）。
 

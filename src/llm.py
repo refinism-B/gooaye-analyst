@@ -106,9 +106,12 @@ class GeminiClient:
 
         def _call() -> M:
             resp = self._client.models.generate_content(model=model, contents=prompt, config=cfg)
-            return schema.model_validate_json(resp.text)  # 截斷／格式錯也會進重試
+            return schema.model_validate_json(_checked_text(resp))  # 格式錯進重試
 
-        return with_retry(_call, f"Gemini 結構化輸出（{model}）", **_SLOW)
+        # MAX_TOKENS 截斷重試也是同樣結果，直接放棄以免重燒整集逐字稿的輸入 token
+        return with_retry(
+            _call, f"Gemini 結構化輸出（{model}）", giveup=lambda e: "MAX_TOKENS" in str(e), **_SLOW
+        )
 
     def generate_text(self, model: str, prompt: str, system: str = "") -> str:
         from google.genai import types

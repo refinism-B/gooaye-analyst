@@ -67,7 +67,7 @@ def test_fetch_market_data_returns_empty_when_yfinance_download_always_fails(mon
 def test_assemble_report_placeholder_and_fallback():
     body = "## 二、x\n<!--QUANT_TABLE-->\n## 三、y"
     out = mv.assemble_report("# H", body, "TABLE", [("t", "http://u")])
-    assert "TABLE" in out and "<!--" not in out and "[t](http://u)" in out
+    assert "TABLE" in out and "<!--" not in out and "[t](<http://u>)" in out
     out2 = mv.assemble_report("# H", "## 一\nx\n## 三、y", "TABLE", [])
     assert out2.index("TABLE") < out2.index("## 三")
 
@@ -111,7 +111,7 @@ def test_report_still_produced_when_all_yfinance_fails(tmp_path):
     path = mv.run_biweekly_report(cfg, client, "m", st, fetch=lambda t: {})
     text = path.read_text(encoding="utf-8")
     assert path.parent == cfg.reports_dir and "數據暫缺" in text and "免責聲明" in text and "EP700 ～ EP703" in text
-    assert "數據暫缺" in client.prompts[0] and "[來源](http://src)" in text
+    assert "數據暫缺" in client.prompts[0] and "[來源](<http://src>)" in text
     assert "未使用聯網驗證" not in text and "NVDA" in text
 
 

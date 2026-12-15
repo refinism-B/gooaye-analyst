@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
 from .config import BIWEEKLY_THRESHOLD, MAX_TICKERS_DEEP, Config
 from .llm import GroundingUnavailable
@@ -193,7 +194,7 @@ SYSTEM_PROMPT = """你是台灣美股研究助理，替使用者驗證 Podcast�
    ## 三、核心論點合理性檢核（每個論點含：基本面佐證、是否已充分定價 Priced-in、最大反方論點 Bear Case）
    ## 四、潛在布局與觀察清單（分三組：邏輯成立且位階合理／邏輯成立但短線漲多／風險升高或出現反證）
 3. 第三、四章每個論點都必須標註出處，格式如 `EP719 23:15`（集數＋逐字稿時間點），讓使用者能回查原話。
-4. 引用外部資訊時簡述來源；量化判斷只能引用提供的量化數據表，不得捏造數字。
+4. 引用聯網查到的外部資訊時，在該句後以括號標註來源媒體與網域，如「（Reuters，reuters.com）」，讓使用者能對照文末「聯網來源」清單；量化判斷只能引用提供的量化數據表，不得捏造數字。
 5. 區分「講者說的」與「你查證到的」。"""
 
 
@@ -213,6 +214,29 @@ def build_report_prompt(
     return "\n".join(parts)
 
 
+REDIRECT_HOST = "vertexaisearch.cloud.google.com"
+
+
+def resolve_source_url(uri: str, head=None) -> str:
+    """Grounding 給的是有時效的 Google 轉址；寫檔前取一次 Location 換成真實網址，失敗就保留原 uri。"""
+    if urlparse(uri).hostname != REDIRECT_HOST:
+        return uri
+    try:
+        import requests
+
+        r = (head or requests.head)(uri, allow_redirects=False, timeout=10)
+        loc = r.headers.get("Location", "")
+        return loc if 300 <= r.status_code < 400 and loc.startswith(("http://", "https://")) else uri
+    except Exception as e:  # noqa: BLE001 - 解析失敗不影響報告
+        log.warning("來源轉址解析失敗，保留原連結：%s", e)
+        return uri
+
+
+def _md_text(s: str) -> str:
+    """連結文字跳脫 Markdown 特殊字元，避免來源標題含 [ ] 時連結錯亂。"""
+    return "".join("\\" + ch if ch in "\\[]*_`<>" else ch for ch in s)
+
+
 def assemble_report(header: str, body: str, table_md: str, sources: list[tuple[str, str]]) -> str:
     if QUANT_PLACEHOLDER in body:
         body = body.replace(QUANT_PLACEHOLDER, table_md)
@@ -222,7 +246,7 @@ def assemble_report(header: str, body: str, table_md: str, sources: list[tuple[s
         body = body + block if idx < 0 else body[:idx] + table_md + "\n\n" + body[idx:]
     out = header + "\n" + body.strip() + "\n"
     if sources:
-        out += "\n## 聯網來源\n" + "\n".join(f"- [{t}]({u})" for t, u in sources) + "\n"
+        out += "\n## 聯網來源\n" + "\n".join(f"- [{_md_text(t)}](<{u}>)" for t, u in sources) + "\n"
     return out
 
 
@@ -239,7 +263,9 @@ def _load_pending(cfg: Config, state: State) -> tuple[dict[str, str], dict[str, 
         try:
             t = (cfg.data_dir / p.transcript_path).read_text(encoding="utf-8")
             a = EpisodeAnalysis.model_validate_json((cfg.data_dir / p.json_path).read_text(encoding="utf-8"))
-        except (OSError, ValueError) as e:  # ValidationError 為 ValueError 子類
+        # 只略過確定缺檔或損毀者；其他 OSError（如 Drive FUSE 暫時讀取失敗）往上拋，
+        # 讓整份報告失敗、pending 保留，避免該集被靜默剔除後永遠不進報告。
+        except (FileNotFoundError, IsADirectoryError, ValueError) as e:  # 路徑空白即目錄；ValidationError 為 ValueError 子類
             log.warning("pending 的 %s 檔案缺失或損毀（%s），略過", c, e)
             continue
         transcripts[c], analyses[c] = t, a
@@ -281,7 +307,7 @@ def run_biweekly_report(
             log.warning("Grounding 429，%.0f 秒後重試一次", grounding_429_wait)
             sleep(grounding_429_wait)
             res = client.generate_grounded(model, _prompt(True), SYSTEM_PROMPT)
-        body, sources = res.text, res.sources
+        body, sources = res.text, [(t, resolve_source_url(u)) for t, u in res.sources]
     except GroundingUnavailable as e:  # 再次 429 或 403／權限
         log.warning("Grounding 不可用（%s），降級為不聯網生成", e)
         grounded, sources = False, []

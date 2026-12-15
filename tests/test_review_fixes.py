@@ -301,3 +301,49 @@ def test_main_exit_0_when_all_pending_invalid(tmp_path, monkeypatch):
 def test_watermark_guid_without_published_at_and_no_processed_is_treated_as_initial():
     plan = plan_run(State(watermark_guid="x"), EPS, 8, 8)
     assert plan.is_initial and len(plan.episodes) == 8 and plan.watermark.episode_code == "EP714"
+
+
+# ---- 2026-12-15 code-review 修正 ----
+
+def test_transient_read_error_aborts_report_keeps_pending(tmp_path, monkeypatch):
+    cfg, st = _setup(tmp_path)
+    before = list(st.pending_for_biweekly)
+    real = Path.read_text
+
+    def flaky(self, *a, **k):
+        if self.name == "EP701_transcript.txt":
+            raise OSError("Transport endpoint is not connected")
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "read_text", flaky)
+    with pytest.raises(OSError):
+        mv.run_biweekly_report(cfg, FakeClient(), "m", st, fetch=lambda t: {})
+    assert st.pending_for_biweekly == before
+
+
+def test_source_link_title_escaped():
+    out = mv.assemble_report("H", "## 一\nx <!--QUANT_TABLE-->", "T", [("Q3 [10-Q]", "https://e.com/a_(b)")])
+    assert "- [Q3 \\[10-Q\\]](<https://e.com/a_(b)>)" in out
+
+
+def test_structured_max_tokens_gives_up_without_retry(sleeps):
+    calls = []
+
+    def gen(**kw):
+        calls.append(1)
+        return types.SimpleNamespace(text='{"summary', candidates=[types.SimpleNamespace(finish_reason="MAX_TOKENS")])
+
+    c = GeminiClient.__new__(GeminiClient)
+    c._client = types.SimpleNamespace(models=types.SimpleNamespace(generate_content=gen))
+    with pytest.raises(ValueError, match="MAX_TOKENS"):
+        c.generate_structured("m", "p", mv.EpisodeAnalysis)
+    assert len(calls) == 1 and sleeps == []
+
+
+def test_resolve_source_url_follows_google_redirect_once():
+    g = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc"
+    ok = lambda u, **k: types.SimpleNamespace(status_code=302, headers={"Location": "https://reuters.com/x"})
+    boom = lambda u, **k: (_ for _ in ()).throw(OSError("net"))
+    assert mv.resolve_source_url(g, head=ok) == "https://reuters.com/x"
+    assert mv.resolve_source_url(g, head=boom) == g
+    assert mv.resolve_source_url("https://other.com/a", head=boom) == "https://other.com/a"  # 非轉址不發請求
