@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "initial_backfill_limit": 8,
+  "watermark_guid": null,
+  "watermark_published_at": null,
+  "processed_episodes": [],
+  "pending_for_biweekly": [],
+  "last_biweekly_report": null
+}

@@ -1,0 +1,83 @@
+import logging
+from pathlib import Path
+
+import main as app
+from conftest import FIXTURES
+from test_episode_analyzer import ANALYSIS
+
+from src.config import Config
+from src.state_manager import load_state
+
+
+def cfg_for(tmp_path, dry_run=False) -> Config:
+    return Config("fake-key", tmp_path, 8, 8, "turbo", "", "", False, dry_run)
+
+
+def patch_feed(monkeypatch):
+    monkeypatch.setattr(app, "fetch_feed_bytes", lambda url: (FIXTURES / "feed.xml").read_bytes())
+
+
+def test_dry_run_lists_8_and_writes_nothing(tmp_path, monkeypatch, caplog):
+    patch_feed(monkeypatch)
+    cfg = Config("", tmp_path, 8, 8, "turbo", "", "", False, True)  # 無金鑰
+    with caplog.at_level(logging.INFO):
+        assert app.run(cfg) == 0
+    assert "初次執行" in caplog.text and "預計處理 8 集" in caplog.text
+    assert list(tmp_path.iterdir()) == []
+
+
+class FakeClient:
+    def __init__(self, key):
+        pass
+
+    def pick_model(self, tier, override, fallback):
+        return "fake"
+
+    def generate_structured(self, model, prompt, schema, system=""):
+        return ANALYSIS
+
+
+class FakeTranscriber:
+    def __init__(self, name):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        pass
+
+
+def test_failure_isolated_exit_1_then_rerun_picks_up_only_failed(tmp_path, monkeypatch):
+    patch_feed(monkeypatch)
+    monkeypatch.setattr(app, "GeminiClient", FakeClient)
+    monkeypatch.setattr(app, "Transcriber", FakeTranscriber)
+    fail = {"EP715"}
+
+    def fake_ensure(cfg, ep, tr):
+        if ep.episode_code in fail:
+            raise RuntimeError("gpu boom")
+        p = cfg.transcripts_dir / f"{ep.episode_code}_transcript.txt"
+        p.write_text("[00:01] x\n", encoding="utf-8")
+        return p
+
+    reports = []
+    monkeypatch.setattr(app, "ensure_transcript", fake_ensure)
+    monkeypatch.setattr(app, "run_biweekly_report", lambda cfg, c, m, st: reports.append(list(st.pending_for_biweekly)) or Path("r"))
+
+    cfg = cfg_for(tmp_path)
+    assert app.run(cfg) == 1
+    st = load_state(tmp_path)
+    assert st.watermark_guid == "00000000-0000-4000-8000-000000000004"  # EP714 為最舊
+    assert len(st.processed_episodes) == 7 and "EP715" not in st.pending_for_biweekly
+    assert len(reports[0]) == 7 and st.pending_for_biweekly == [] and st.last_biweekly_report
+
+    fail.clear()
+    assert app.run(cfg) == 0
+    st = load_state(tmp_path)
+    assert len(st.processed_episodes) == 8 and st.pending_for_biweekly == ["EP715"] and len(reports) == 1
+
+
+def test_main_returns_nonzero_on_unhandled_exception(monkeypatch):
+    monkeypatch.setattr(app, "load_config", lambda: (_ for _ in ()).throw(RuntimeError("x")))
+    assert app.main() == 2
