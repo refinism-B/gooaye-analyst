@@ -1,4 +1,6 @@
 faster-whisper>=1.1
+# faster-whisper 1.2.1 仍用 av.open(metadata_errors=...)，PyAV 19 已移除該參數
+av<19
 opencc-python-reimplemented>=0.1.7
 feedparser>=6.0
 requests>=2.31
