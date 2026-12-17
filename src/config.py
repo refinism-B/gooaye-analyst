@@ -9,9 +9,8 @@ from dotenv import load_dotenv
 
 RSS_URL = "https://feeds.soundon.fm/podcasts/954689a5-3096-43a4-a80b-7810b219cef3.xml"
 
-# models.list() 查詢失敗或沒命中時的 fallback（見 llm.resolve_model）
-FALLBACK_EPISODE_MODEL = "gemini-2.5-flash"
-FALLBACK_VERIFIER_MODEL = "gemini-2.5-pro"
+# models.list() 查詢失敗或沒命中時的 fallback（見 llm.GeminiClient.pick_model）
+FALLBACK_MODEL = "gemini-3.8-flash"
 
 BIWEEKLY_THRESHOLD = 4
 MAX_TICKERS_DEEP = 20

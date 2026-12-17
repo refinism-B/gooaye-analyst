@@ -100,7 +100,6 @@ class GeminiClient:
             system_instruction=system or None,
             response_mime_type="application/json",
             response_schema=schema,
-            temperature=0.2,
             max_output_tokens=32768,
         )
 
@@ -117,7 +116,7 @@ class GeminiClient:
         from google.genai import types
 
         cfg = types.GenerateContentConfig(
-            system_instruction=system or None, temperature=0.3, max_output_tokens=65536
+            system_instruction=system or None, max_output_tokens=65536
         )
         return with_retry(
             lambda: _checked_text(self._client.models.generate_content(model=model, contents=prompt, config=cfg)),
@@ -132,7 +131,6 @@ class GeminiClient:
         cfg = types.GenerateContentConfig(
             system_instruction=system or None,
             tools=[types.Tool(google_search=types.GoogleSearch())],
-            temperature=0.3,
             max_output_tokens=65536,
         )
         try:

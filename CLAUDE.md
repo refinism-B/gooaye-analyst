@@ -122,11 +122,11 @@ gooaye-analyst/
 | `MAX_EPISODES_PER_RUN` | `8` | 單次執行最多處理集數上限（防呆，避免 GPU 超時） |
 | `WHISPER_MODEL` | `turbo` | `faster-whisper`（≥ 1.1）模型名稱：`turbo`（即 large-v3-turbo）或 `large-v3` |
 | `EPISODE_MODEL` | 見下方說明 | 階段 3 單集分析用的 Gemini 模型 ID（Flash 級） |
-| `VERIFIER_MODEL` | 見下方說明 | 階段 4 雙週報告用的 Gemini 模型 ID（Pro 級，需支援 Google Search Grounding） |
+| `VERIFIER_MODEL` | 見下方說明 | 階段 4 雙週報告用的 Gemini 模型 ID（Flash 級，需支援 Google Search Grounding；免費層不支援 Grounding，會降級為不聯網） |
 | `FORCE_BIWEEKLY` | `false` | 為 `true` 時即使 `pending_for_biweekly` 未滿 4 集也強制產出雙週報告 |
 | `DRY_RUN` | `false` | 為 `true` 時僅解析 RSS 並列印預計處理／補跑清單，不下載音檔、不呼叫 GPU 與 LLM、不寫 state |
 
-**模型 ID 預設值**：Gemini 模型更新頻繁，規格不寫死版本號。實作時以 `client.models.list()` 查出當下最新的穩定版 Flash 與 Pro 模型 ID 作為預設值寫入 `config.py`，並在 `.env.example` 註明。
+**模型 ID 預設值**：Gemini 模型更新頻繁，規格不寫死版本號。留空時執行期以 `client.models.list()` 自動挑最新穩定版 Flash，失敗才用 `config.py` 的 `FALLBACK_MODEL`。雙週報告原定 Pro 級，但 Gemini 已無穩定版 Pro（2026-12-15 查官方文件），故同用 Flash；要用旗艦模型就填 `VERIFIER_MODEL`。不傳 `temperature` 等取樣參數（官方已淘汰，未來模型會回 400）。
 
 ## 6. 四階段流程與必守工程規範
 

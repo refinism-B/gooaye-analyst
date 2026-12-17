@@ -5,8 +5,7 @@ import logging
 import sys
 
 from src.config import (
-    FALLBACK_EPISODE_MODEL,
-    FALLBACK_VERIFIER_MODEL,
+    FALLBACK_MODEL,
     RSS_URL,
     Config,
     load_config,
@@ -73,7 +72,7 @@ def run(cfg: Config) -> int:
     episode_model = ""
     if plan.episodes:
         client = GeminiClient(cfg.gemini_api_key)
-        episode_model = client.pick_model("flash", cfg.episode_model, FALLBACK_EPISODE_MODEL)
+        episode_model = client.pick_model("flash", cfg.episode_model, FALLBACK_MODEL)
         with Transcriber(cfg.whisper_model) as transcriber:
             for ep in plan.episodes:
                 try:
@@ -93,7 +92,8 @@ def run(cfg: Config) -> int:
         log.info("階段 4：產出雙週報告（pending %d 集）", n_pending)
         try:
             client = client or GeminiClient(cfg.gemini_api_key)
-            model = client.pick_model("pro", cfg.verifier_model, FALLBACK_VERIFIER_MODEL)
+            # 用 flash：Gemini 已無穩定版 Pro（2.5-pro 淘汰後自動轉到 3.8-flash）
+            model = client.pick_model("flash", cfg.verifier_model, FALLBACK_MODEL)
             if run_biweekly_report(cfg, client, model, state) is None:
                 save_state(cfg.data_dir, state)  # pending 全部失效已剔除；不算失敗，避免每週永久失敗
             else:

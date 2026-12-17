@@ -48,3 +48,27 @@ def test_pick_model_falls_back_on_list_failure_and_no_match():
 
 def test_pick_model_auto():
     assert _client(models=NAMES).pick_model("pro", "", "fb") == "gemini-2.5-pro"
+
+
+def test_requests_omit_deprecated_sampling_params():
+    """temperature/top_p/top_k 已淘汰，未來模型會回 400。"""
+    from pydantic import BaseModel
+
+    class S(BaseModel):
+        a: int
+
+    configs = []
+
+    class Models:
+        def generate_content(self, model, contents, config):
+            configs.append(config)
+            return type("R", (), {"text": '{"a": 1}', "candidates": []})()
+
+    c = GeminiClient.__new__(GeminiClient)
+    c._client = type("C", (), {"models": Models()})()
+    c.generate_structured("m", "p", S)
+    c.generate_text("m", "p")
+    c.generate_grounded("m", "p")
+    assert len(configs) == 3
+    for cfg in configs:
+        assert cfg.temperature is None and cfg.top_p is None and cfg.top_k is None
