@@ -1,4 +1,9 @@
-from src.transcriber import Segment, format_timestamp, render_transcript, to_traditional
+import ctypes
+import sys
+
+import pytest
+
+from src.transcriber import Segment, Transcriber, format_timestamp, render_transcript, to_traditional
 
 
 def test_format_timestamp():
@@ -16,3 +21,20 @@ def test_render_transcript_one_line_per_segment_skips_blank():
 
 def test_opencc_s2twp():
     assert to_traditional("软件") == "軟體"
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="cuBLAS 的 pip 套件只在 Linux 安裝")
+def test_gpu_load_makes_cublas12_available(monkeypatch):
+    """CTranslate2 用 dlopen("libcublas.so.12") 找函式庫；載入 GPU 模型時必須找得到。"""
+    import ctranslate2
+    import faster_whisper
+
+    def fake_model(name, device, compute_type):
+        assert (device, compute_type) == ("cuda", "float16")
+        return ctypes.CDLL("libcublas.so.12")
+
+    monkeypatch.setattr(ctranslate2, "get_cuda_device_count", lambda: 1)
+    monkeypatch.setattr(faster_whisper, "WhisperModel", fake_model)
+    t = Transcriber("tiny")
+    t._load()
+    assert t._model is not None

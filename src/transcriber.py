@@ -2,6 +2,7 @@
 對外介面：Transcriber.transcribe(音檔路徑) -> list[Segment]。"""
 from __future__ import annotations
 
+import ctypes
 import gc
 import logging
 from dataclasses import dataclass
@@ -63,6 +64,16 @@ def transcript_path(cfg: Config, episode_code: str) -> Path:
     return cfg.transcripts_dir / f"{episode_code}_transcript.txt"
 
 
+def _preload_cublas() -> None:
+    """先載入 pip 版 cuBLAS 12；pip 套件目錄不在系統搜尋路徑，CTranslate2 自己找不到。"""
+    try:
+        import nvidia.cublas
+
+        ctypes.CDLL(str(Path(nvidia.cublas.__path__[0]) / "lib" / "libcublas.so.12"), mode=ctypes.RTLD_GLOBAL)
+    except (ImportError, OSError) as e:
+        log.warning("無法載入 pip 版 cuBLAS 12，改用系統函式庫：%s", e)
+
+
 class Transcriber:
     """只在第一次 transcribe 時載入 WhisperModel；close() 釋放。"""
 
@@ -77,6 +88,7 @@ class Transcriber:
 
         if ctranslate2.get_cuda_device_count() > 0:
             device, compute = "cuda", "float16"
+            _preload_cublas()
         else:
             device, compute = "cpu", "int8"
             log.warning("未偵測到 GPU，改用 CPU int8（很慢）")

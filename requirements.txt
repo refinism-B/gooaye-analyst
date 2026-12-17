@@ -1,6 +1,8 @@
 faster-whisper>=1.1
 # faster-whisper 1.2.1 仍用 av.open(metadata_errors=...)，PyAV 19 已移除該參數
 av<19
+# CTranslate2 的 GPU 版需要 libcublas.so.12，新版 Colab 已不內建（由 src/transcriber.py 載入）
+nvidia-cublas-cu12>=12,<13; sys_platform == "linux"
 opencc-python-reimplemented>=0.1.7
 feedparser>=6.0
 requests>=2.31
