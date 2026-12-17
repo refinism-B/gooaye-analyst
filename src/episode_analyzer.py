@@ -32,7 +32,10 @@ SYSTEM_PROMPT = """你是台灣美股研究助理，負責分析 Podcast「股�
 13. 評論要留在原本的對象上：講者對台股某個族群的評語，不得寫成對美股個股或美股同族群的評語。
 14. 保留講者的確定程度：他說「說不定」「搞不好」「我猜」的內容要寫明是推測；假設情境、最差情境與傳聞分開寫，不要合併成一個數字區間。
 15. 必寫講者的看法轉變（原本怎麼想、現在怎麼想、是否更確定）、結論的例外或失效條件，以及他對消息可信度的評論。
-16. 講者用具體數字或門檻說明的公司風險（如負債比上限、損益兩平價、回本年限）要寫清楚，並寫明誰受害、誰受惠。"""
+16. 講者用具體數字或門檻說明的公司風險（如負債比上限、損益兩平價、回本年限）要寫清楚，並寫明誰受害、誰受惠。
+17. 漲跌方向與操作用詞照原話寫：「收斂漲幅」不可寫成「收斂跌幅」；「縮小／加大部位」不可寫成「降低／提高槓桿」，講者明說槓桿時才寫槓桿。輸出前逐一核對漲跌、增減、買賣的方向。
+18. 因果與影響也照原話：講者說的是價格下修，就不要改寫成心理衝擊之類的其他影響。前後兩段若可能在講同一筆交易，不要自行拆成兩筆；不確定就註明。
+19. 與投資無關的生活內容（如運動、遊戲、品酒、親子、家庭或感情）不寫進任何欄位；但從中引出的投資心法要保留。"""
 
 
 def build_prompt(ep: Episode, transcript: str) -> str:
@@ -44,13 +47,19 @@ def build_prompt(ep: Episode, transcript: str) -> str:
 
 def render_summary(a: EpisodeAnalysis, ep: Episode) -> str:
     """固定模板渲染，不呼叫 LLM。"""
-    L = [f"# {ep.episode_code}：{ep.title}", "", f"- 發布日期：{ep.published_at:%Y-%m-%d}", "", "## 核心結論"]
+    heading = ep.title if ep.episode_code in ep.title else f"{ep.episode_code}：{ep.title}"
+    L = [f"# {heading}", "", f"- 發布日期：{ep.published_at:%Y-%m-%d}", "", "## 核心結論"]
     L += [f"- {b}" for b in a.summary_bullets]
-    L += ["", "## 總經與大盤看法", a.macro_view, "", "## 講者心態與持股水位", a.sentiment_shift, "", "## 產業主題"]
-    L += [f"- **{t.theme}**（約 {t.timestamp}）：{t.trend}；瓶頸：{t.bottleneck}" for t in a.sector_themes] or ["- （無）"]
+    L += ["", "## 總經與大盤看法", a.macro_view, "", "## 講者心態與持股水位"]
+    L += [f"- {x}" for x in a.sentiment_shift] or ["- （無）"]
+    L += ["", "## 產業主題"]
+    for t in a.sector_themes:
+        L += [f"- **{t.theme}**（約 {t.timestamp}）", f"  - 看法：{t.trend}", f"  - 瓶頸：{t.bottleneck}"]
+    if not a.sector_themes:
+        L.append("- （無）")
     L += ["", "## 美股標的"]
     for s in a.us_stock_mentions:
-        L += [f"- **{s.ticker}**（{s.stance}，約 {s.timestamp}）：{s.thesis}；催化劑／風險：{s.catalysts_or_risks}"]
+        L += [f"- **{s.ticker}**（{s.stance}，約 {s.timestamp}）", f"  - 論點：{s.thesis}", f"  - 催化劑／風險：{s.catalysts_or_risks}"]
     if not a.us_stock_mentions:
         L.append("- （無）")
     L += ["", "## QA 重點"] + ([f"- {q}" for q in a.qa_highlights] or ["- （無）"])

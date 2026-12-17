@@ -8,7 +8,7 @@ from src.schemas import EpisodeAnalysis
 
 EP = Episode("g-1", "EP721 | 🌵", datetime(2026, 12, 9, 7, 40, tzinfo=timezone.utc), "http://x", "EP721")
 ANALYSIS = EpisodeAnalysis.model_validate({
-    "summary_bullets": ["重點一"], "macro_view": "偏多", "sentiment_shift": "加碼",
+    "summary_bullets": ["重點一"], "macro_view": "偏多", "sentiment_shift": ["加碼", "怕 AI"],
     "sector_themes": [{"theme": "AI", "trend": "up", "bottleneck": "CoWoS", "timestamp": "10:00"}],
     "us_stock_mentions": [{"ticker": "NVDA", "stance": "bullish", "thesis": "需求強",
                            "catalysts_or_risks": "財報", "timestamp": "23:15"}],
@@ -24,7 +24,19 @@ class FakeClient:
 
 def test_render_summary_has_header_and_timestamps():
     md = render_summary(ANALYSIS, EP)
-    assert md.startswith("# EP721：EP721 | 🌵") and "2026-12-09" in md and "**NVDA**" in md and "23:15" in md
+    assert md.startswith("# EP721 | 🌵\n") and "2026-12-09" in md and "**NVDA**" in md and "23:15" in md
+    assert "- 加碼\n- 怕 AI\n" in md
+    assert "- **AI**（約 10:00）\n  - 看法：up\n  - 瓶頸：CoWoS\n" in md
+
+
+def test_render_summary_keeps_code_when_title_lacks_it():
+    ep = Episode("g-1", "特別集", EP.published_at, "http://x", "20261209_abcdefgh")
+    assert render_summary(ANALYSIS, ep).startswith("# 20261209_abcdefgh：特別集\n")
+
+
+def test_legacy_sentiment_text_becomes_one_bullet():
+    old = {**ANALYSIS.model_dump(), "sentiment_shift": "舊版一段文字"}
+    assert EpisodeAnalysis.model_validate(old).sentiment_shift == ["舊版一段文字"]
 
 
 def test_process_episode_writes_both_files_and_returns_relative_paths(tmp_path):

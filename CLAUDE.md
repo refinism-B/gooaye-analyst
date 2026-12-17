@@ -215,7 +215,7 @@ gooaye-analyst/
 ### `EpisodeAnalysis`（`src/schemas.py`）
 - `summary_bullets: list[str]`（3～5 點單集核心結論）
 - `macro_view: str`（總經、利率、資金面與大盤位階看法）
-- `sentiment_shift: str`（講者自述持股水位或心態變化）
+- `sentiment_shift: list[str]`（條列講者自述持股水位或心態變化；舊版單段文字載入時自動包成一條）
 - `sector_themes: list[SectorTheme]`（`theme`、`trend`、`bottleneck`、`timestamp`）
 - `us_stock_mentions: list[USStockMention]`
   - `ticker: str`（講者點名的美股或 ETF 代碼，經第 6 節規則驗證）
