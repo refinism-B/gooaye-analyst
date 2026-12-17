@@ -121,12 +121,12 @@ gooaye-analyst/
 | `INITIAL_BACKFILL_LIMIT` | `8` | 初次執行時最多往回抓取的集數（約一個月），更舊集數永久捨棄 |
 | `MAX_EPISODES_PER_RUN` | `8` | 單次執行最多處理集數上限（防呆，避免 GPU 超時） |
 | `WHISPER_MODEL` | `turbo` | `faster-whisper`（≥ 1.1）模型名稱：`turbo`（即 large-v3-turbo）或 `large-v3` |
-| `EPISODE_MODEL` | 見下方說明 | 階段 3 單集分析用的 Gemini 模型 ID（Flash 級） |
+| `EPISODE_MODEL` | `gemini-4-hydrogen` | 階段 3 單集分析用的 Gemini 模型 ID |
 | `VERIFIER_MODEL` | 見下方說明 | 階段 4 雙週報告用的 Gemini 模型 ID（Flash 級，需支援 Google Search Grounding；免費層不支援 Grounding，會降級為不聯網） |
 | `FORCE_BIWEEKLY` | `false` | 為 `true` 時即使 `pending_for_biweekly` 未滿 4 集也強制產出雙週報告 |
 | `DRY_RUN` | `false` | 為 `true` 時僅解析 RSS 並列印預計處理／補跑清單，不下載音檔、不呼叫 GPU 與 LLM、不寫 state |
 
-**模型 ID 預設值**：Gemini 模型更新頻繁，規格不寫死版本號。留空時執行期以 `client.models.list()` 自動挑最新穩定版 Flash，失敗才用 `config.py` 的 `FALLBACK_MODEL`。雙週報告原定 Pro 級，但 Gemini 已無穩定版 Pro（2026-12-15 查官方文件），故同用 Flash；要用旗艦模型就填 `VERIFIER_MODEL`。不傳 `temperature` 等取樣參數（官方已淘汰，未來模型會回 400）。
+**模型 ID 預設值**：單集分析固定預設 `gemini-4-hydrogen`（`config.py` 的 `DEFAULT_EPISODE_MODEL`；使用者 2026-12-17 決定試用）。Gemini 4 起名稱不含 flash，自動選擇挑不到。`VERIFIER_MODEL` 留空時執行期以 `client.models.list()` 自動挑最新穩定版 Flash，失敗才用 `config.py` 的 `FALLBACK_MODEL`。雙週報告原定 Pro 級，但 Gemini 已無穩定版 Pro（2026-12-15 查官方文件），故同用 Flash；要用旗艦模型就填 `VERIFIER_MODEL`。不傳 `temperature` 等取樣參數（官方已淘汰，未來模型會回 400）。
 
 ## 6. 四階段流程與必守工程規範
 
@@ -153,14 +153,15 @@ gooaye-analyst/
 - **時間戳**：逐字稿每個 segment 一行，格式 `[mm:ss] 文字`（超過一小時用 `[h:mm:ss]`），供使用者回查與階段 3、4 引用。
 - **冪等**：若 `{DATA_DIR}/transcripts/{episode_code}_transcript.txt` 已存在，跳過下載與轉錄直接沿用（LLM 階段失敗後重跑時不必重燒 GPU）。逐字稿以「先寫暫存檔再 `os.replace`」寫入，避免半截檔被誤當成完成。
 - **記憶體管理**：單次執行若需轉錄多集，只初始化一次 `WhisperModel`（且只在確實有集數要轉錄時才載入）；全部轉錄完成後 `del model` 並呼叫 `gc.collect()`。（`faster-whisper` 底層是 CTranslate2，不需要 `torch.cuda.empty_cache()`，也不需把 `torch` 列入依賴。）
-- **繁中統一**：使用 `opencc`（`s2twp`）將逐字稿轉為台灣慣用繁體中文，存檔至 `{DATA_DIR}/transcripts/{episode_code}_transcript.txt`。
+- **繁中統一**：使用 `opencc`（`s2tw`，只轉字不換詞；`s2twp` 會把「設備」改成「裝置」，無法回查原話）將逐字稿轉為台灣繁體中文，存檔至 `{DATA_DIR}/transcripts/{episode_code}_transcript.txt`。
 - **已知陷阱**：Colab 若出現 `libcudnn` 相關錯誤，通常是 CTranslate2 與 Colab 的 CUDA／cuDNN 版本不相容，先比對版本，不要改轉錄邏輯。
 
 ### 階段 3：單集摘要與結構化抽取（`episode_analyzer.py`）
 - 透過 `google-genai` SDK 呼叫 `EPISODE_MODEL`，以 Pydantic 模型 `EpisodeAnalysis` 作為 `response_schema` 啟用 Structured Outputs。輸入為該集完整逐字稿（含時間戳）。
 - **Prompt 防呆要求**：
   - 明確指示**忽略開頭與中段的贊助業配內容**（如 VPN、保健食品、生活用品），不得將業配品牌納入產業或股票標的。
-  - 先進行同音錯字語意還原（如「灰達 → 輝達 / NVDA」），再將台灣供應鏈與產業觀點映射為對應的美股直接標的或代表性 ETF。
+  - 先進行同音錯字語意還原（如「灰達 → 輝達 / NVDA」）；只還原，不延伸。
+  - **嚴格區分「產業」與「具體標的」**：`us_stock_mentions` 只列講者親口點名的美股／ETF（有美國 ADR 的公司用 ADR 代碼）。只談產業時不得自行補上代表個股，看法仍完整保留在 `sector_themes`；只談單一公司時不得擴大成整個族群。雙週報告同此原則。
   - 每筆 `us_stock_mentions` 與 `sector_themes` 附上逐字稿中的大約時間點（`timestamp` 欄位，如 `"23:15"`），供回查。
 - **Ticker 驗證**：所有 `us_stock_mentions[].ticker` 必須通過正規化驗證：轉大寫、去空白，符合 `^[A-Z]{1,5}([.-][A-Z]{1,2})?$`（如 `NVDA`、`BRK.B`、`BF-B`），排除台股 4 碼數字代碼。不合法的項目**丟棄並記 warning**，不讓整集失敗。
 - **摘要 Markdown**：`{episode_code}_summary.md` 由 `EpisodeAnalysis` 以固定模板渲染（不另外呼叫 LLM），開頭含集數、標題、發布日期。
@@ -217,8 +218,7 @@ gooaye-analyst/
 - `sentiment_shift: str`（講者自述持股水位或心態變化）
 - `sector_themes: list[SectorTheme]`（`theme`、`trend`、`bottleneck`、`timestamp`）
 - `us_stock_mentions: list[USStockMention]`
-  - `ticker: str`（美股或代表性 ETF 代碼，經第 6 節規則驗證）
-  - `mention_type: Literal["direct", "supply_chain_proxy"]`
+  - `ticker: str`（講者點名的美股或 ETF 代碼，經第 6 節規則驗證）
   - `stance: Literal["bullish", "neutral", "bearish", "cautious"]`
   - `thesis: str`
   - `catalysts_or_risks: str`

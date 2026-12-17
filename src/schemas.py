@@ -46,8 +46,7 @@ class SectorTheme(BaseModel):
 
 
 class USStockMention(BaseModel):
-    ticker: str = Field(description="美股或代表性 ETF 代碼，如 NVDA、BRK.B")
-    mention_type: Literal["direct", "supply_chain_proxy"]
+    ticker: str = Field(description="講者親口點名的美股或 ETF 代碼，如 NVDA、BRK.B；只談產業時不得自行補上代表個股")
     stance: Literal["bullish", "neutral", "bearish", "cautious"] = Field(
         description="講者本人對該標的現在的立場，不是市場或聽眾的看法；只是舉例、描述他人行為或沒表態填 neutral"
     )
@@ -72,10 +71,10 @@ class EpisodeAnalysis(BaseModel):
         description="講者對總經、利率、資金面與大盤位階的看法；利率須分開寫市場目前預期的方向（升息或降息）與講者期待的轉機，數字保留前後對比"
     )
     sentiment_shift: str = Field(
-        description="講者本人自述的持股水位、槓桿、現金、近期買賣與帳面損益（保留數字），以及心態變化；QA 段落提到的也算。"
+        description="講者本人自述的持股水位、槓桿、現金、近期買賣與帳面損益（保留數字），以及心態變化；QA 段落提到的也算。也要寫他說自己沒有持有、正在避開或害怕的類別；給聽眾的建議不要寫成他自己的部位。"
         "市場整體情緒不要寫在這裡；講者沒提到的面向就不寫"
     )
-    sector_themes: list[SectorTheme] = Field(description="講者談到的所有產業主題，不限美股或台股；不同產業分開列")
+    sector_themes: list[SectorTheme] = Field(description="講者談到的所有產業主題，不限美股或台股，沒點名標的也要保留；不同產業分開列")
     us_stock_mentions: list[USStockMention]
     qa_highlights: list[str] = Field(description="QA 段落的核心投資心法與講者回答重點")
 
@@ -87,6 +86,9 @@ class EpisodeAnalysis(BaseModel):
             return items
         kept = []
         for it in items:
+            # 舊版 JSON 的產業對應標的不是講者點名的，不帶進雙週報告
+            if isinstance(it, dict) and it.get("mention_type") == "supply_chain_proxy":
+                continue
             try:
                 kept.append(USStockMention.model_validate(it))
             except ValidationError:

@@ -80,7 +80,7 @@ class GeminiClient:
     def pick_model(self, tier: str, override: str, fallback: str) -> str:
         """override 有值就用；否則 models.list() 挑最高版；失敗或沒命中用 fallback。"""
         if override:
-            log.info("使用指定的 %s 模型：%s", tier, override)
+            log.info("使用指定的模型：%s", override)
             return override
         try:
             chosen = pick_latest_model((m.name or "" for m in self._client.models.list()), tier)
@@ -100,7 +100,7 @@ class GeminiClient:
             system_instruction=system or None,
             response_mime_type="application/json",
             response_schema=schema,
-            max_output_tokens=32768,
+            max_output_tokens=65536,  # 含思考 token
         )
 
         def _call() -> M:

@@ -19,8 +19,8 @@ def test_render_transcript_one_line_per_segment_skips_blank():
     assert render_transcript(segs, convert=lambda s: s) == "[00:00] 你好\n[1:01:40] 尾\n"
 
 
-def test_opencc_s2twp():
-    assert to_traditional("软件") == "軟體"
+def test_to_traditional_converts_characters_but_keeps_spoken_words():
+    assert to_traditional("设备股 實質受惠的對象") == "設備股 實質受惠的對象"
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="cuBLAS 的 pip 套件只在 Linux 安裝")

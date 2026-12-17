@@ -13,7 +13,7 @@ from src.state_manager import atomic_write_text
 
 
 def mention(t, stance="bullish"):
-    return {"ticker": t, "mention_type": "direct", "stance": stance, "thesis": "x", "catalysts_or_risks": "y", "timestamp": "01:00"}
+    return {"ticker": t, "stance": stance, "thesis": "x", "catalysts_or_risks": "y", "timestamp": "01:00"}
 
 
 def analysis(*ms):

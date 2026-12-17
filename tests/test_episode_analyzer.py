@@ -10,7 +10,7 @@ EP = Episode("g-1", "EP721 | 🌵", datetime(2026, 12, 9, 7, 40, tzinfo=timezone
 ANALYSIS = EpisodeAnalysis.model_validate({
     "summary_bullets": ["重點一"], "macro_view": "偏多", "sentiment_shift": "加碼",
     "sector_themes": [{"theme": "AI", "trend": "up", "bottleneck": "CoWoS", "timestamp": "10:00"}],
-    "us_stock_mentions": [{"ticker": "NVDA", "mention_type": "direct", "stance": "bullish", "thesis": "需求強",
+    "us_stock_mentions": [{"ticker": "NVDA", "stance": "bullish", "thesis": "需求強",
                            "catalysts_or_risks": "財報", "timestamp": "23:15"}],
     "qa_highlights": ["紀律"],
 })

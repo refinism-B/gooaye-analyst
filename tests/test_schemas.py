@@ -19,7 +19,7 @@ def test_normalize_ticker(raw, want):
 
 
 def _mention(ticker):
-    return {"ticker": ticker, "mention_type": "direct", "stance": "bullish", "thesis": "t",
+    return {"ticker": ticker, "stance": "bullish", "thesis": "t",
             "catalysts_or_risks": "c", "timestamp": "01:00"}
 
 
@@ -62,3 +62,8 @@ def test_state_roundtrip_with_processed_episode():
 
 def test_parse_dt_z_and_naive():
     assert parse_dt("2026-12-09T07:40:50Z") == parse_dt("2026-12-09T07:40:50")
+
+
+def test_legacy_supply_chain_proxy_dropped_direct_kept():
+    old = [{**_mention("NVDA"), "mention_type": "direct"}, {**_mention("AMAT"), "mention_type": "supply_chain_proxy"}]
+    assert [m.ticker for m in EpisodeAnalysis.model_validate(_analysis(old)).us_stock_mentions] == ["NVDA"]

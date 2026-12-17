@@ -39,7 +39,7 @@ def format_timestamp(seconds: float) -> str:
 
 
 def to_traditional(text: str) -> str:
-    """簡轉台灣繁體慣用詞（s2twp）。"""
+    """簡轉台灣繁體（s2tw）。不用 s2twp：它會換詞（設備→裝置、對象→物件），無法回查原話。"""
     return _opencc()(text)
 
 
@@ -51,7 +51,7 @@ def _opencc() -> Callable[[str], str]:
     if _converter is None:
         from opencc import OpenCC  # 延遲 import
 
-        _converter = OpenCC("s2twp").convert
+        _converter = OpenCC("s2tw").convert
     return _converter
 
 

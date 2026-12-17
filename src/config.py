@@ -11,6 +11,8 @@ RSS_URL = "https://feeds.soundon.fm/podcasts/954689a5-3096-43a4-a80b-7810b219cef
 
 # models.list() 查詢失敗或沒命中時的 fallback（見 llm.GeminiClient.pick_model）
 FALLBACK_MODEL = "gemini-3.8-flash"
+# Gemini 4 起名稱不含 flash，自動選擇挑不到，所以單集分析直接指定
+DEFAULT_EPISODE_MODEL = "gemini-4-hydrogen"
 
 BIWEEKLY_THRESHOLD = 4
 MAX_TICKERS_DEEP = 20
@@ -32,8 +34,8 @@ class Config:
     initial_backfill_limit: int
     max_episodes_per_run: int
     whisper_model: str
-    episode_model: str  # 空字串 = 執行期自動選擇
-    verifier_model: str
+    episode_model: str
+    verifier_model: str  # 空字串 = 執行期自動選擇
     force_biweekly: bool
     dry_run: bool
 
@@ -63,7 +65,7 @@ def load_config() -> Config:
         initial_backfill_limit=_int("INITIAL_BACKFILL_LIMIT", 8),
         max_episodes_per_run=_int("MAX_EPISODES_PER_RUN", 8),
         whisper_model=os.environ.get("WHISPER_MODEL", "").strip() or "turbo",
-        episode_model=os.environ.get("EPISODE_MODEL", "").strip(),
+        episode_model=os.environ.get("EPISODE_MODEL", "").strip() or DEFAULT_EPISODE_MODEL,
         verifier_model=os.environ.get("VERIFIER_MODEL", "").strip(),
         force_biweekly=_bool("FORCE_BIWEEKLY"),
         dry_run=_bool("DRY_RUN"),
