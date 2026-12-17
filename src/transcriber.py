@@ -18,7 +18,8 @@ log = logging.getLogger(__name__)
 INITIAL_PROMPT = (
     "以下是台灣投資 Podcast「股癌」的節目內容，使用台灣繁體中文。"
     "常見詞彙：股癌、台積電、CoWoS、法說會、毛利率、輝達、博通、美光、FOMC、CPI、PCE、"
-    "AI 伺服器、GB200、ASIC、美股、台股、ETF、半導體供應鏈。"
+    "AI 伺服器、GB200、ASIC、美股、台股、ETF、半導體供應鏈、"
+    "謝孟恭、櫃買、台指期、期貨、融資、斷頭、違約交割、可轉債、CB 拆解、達康泡沫。"
 )
 
 

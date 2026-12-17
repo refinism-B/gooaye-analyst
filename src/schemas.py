@@ -40,7 +40,7 @@ def _iso(v: Any) -> Any:
 
 class SectorTheme(BaseModel):
     theme: str = Field(description="產業或主題名稱")
-    trend: str = Field(description="講者對該主題的趨勢看法")
+    trend: str = Field(description="講者對該主題的趨勢看法與具體產業資訊（供需、價格、訂單、擴產、技術、政策），不分市場；保留提到的公司名稱、國家與數字")
     bottleneck: str = Field(description="供應鏈瓶頸或限制；沒有則寫「無」")
     timestamp: str = Field(description="逐字稿中的大約時間點，如 23:15")
 
@@ -48,9 +48,13 @@ class SectorTheme(BaseModel):
 class USStockMention(BaseModel):
     ticker: str = Field(description="美股或代表性 ETF 代碼，如 NVDA、BRK.B")
     mention_type: Literal["direct", "supply_chain_proxy"]
-    stance: Literal["bullish", "neutral", "bearish", "cautious"]
-    thesis: str
-    catalysts_or_risks: str
+    stance: Literal["bullish", "neutral", "bearish", "cautious"] = Field(
+        description="講者本人對該標的現在的立場，不是市場或聽眾的看法；只是舉例、描述他人行為或沒表態填 neutral"
+    )
+    thesis: str = Field(
+        description="講者的實際論點，含他說的基本面變化、與其他標的的比較結論、與過去看法相比的轉變；不要改寫成一般常識評價"
+    )
+    catalysts_or_risks: str = Field(description="講者提到且與該標的直接相關的催化劑或風險；沒提到則寫「無」")
     timestamp: str = Field(description="逐字稿中的大約時間點，如 23:15")
 
     @field_validator("ticker")
@@ -64,11 +68,16 @@ class USStockMention(BaseModel):
 
 class EpisodeAnalysis(BaseModel):
     summary_bullets: list[str] = Field(description="3～5 點單集核心結論")
-    macro_view: str
-    sentiment_shift: str
-    sector_themes: list[SectorTheme]
+    macro_view: str = Field(
+        description="講者對總經、利率、資金面與大盤位階的看法；利率須分開寫市場目前預期的方向（升息或降息）與講者期待的轉機，數字保留前後對比"
+    )
+    sentiment_shift: str = Field(
+        description="講者本人自述的持股水位、槓桿、現金、近期買賣與帳面損益（保留數字），以及心態變化；QA 段落提到的也算。"
+        "市場整體情緒不要寫在這裡；講者沒提到的面向就不寫"
+    )
+    sector_themes: list[SectorTheme] = Field(description="講者談到的所有產業主題，不限美股或台股；不同產業分開列")
     us_stock_mentions: list[USStockMention]
-    qa_highlights: list[str]
+    qa_highlights: list[str] = Field(description="QA 段落的核心投資心法與講者回答重點")
 
     @field_validator("us_stock_mentions", mode="before")
     @classmethod
