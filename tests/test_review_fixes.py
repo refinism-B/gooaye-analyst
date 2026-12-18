@@ -347,3 +347,12 @@ def test_resolve_source_url_follows_google_redirect_once():
     assert mv.resolve_source_url(g, head=ok) == "https://reuters.com/x"
     assert mv.resolve_source_url(g, head=boom) == g
     assert mv.resolve_source_url("https://other.com/a", head=boom) == "https://other.com/a"  # 非轉址不發請求
+
+
+def test_report_episodes_sorted_by_published_at(tmp_path):
+    cfg, st = _setup(tmp_path, n=3)
+    for i, p in enumerate(st.processed_episodes):  # EP700/701/702 依序發布
+        p.published_at = f"2026-12-0{i + 1}T00:00:00+00:00"
+    st.pending_for_biweekly = ["EP701", "EP702", "EP700"]  # EP700 重跑後才完成
+    text = mv.run_biweekly_report(cfg, FakeClient(), "m", st, fetch=lambda t: {}).read_text(encoding="utf-8")
+    assert "EP700 ～ EP702（共 3 集：EP700, EP701, EP702）" in text
