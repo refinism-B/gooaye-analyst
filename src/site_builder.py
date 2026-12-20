@@ -179,12 +179,29 @@ def _stock_page(ticker: str, history: list[Appearance], reports: list[ReportDoc]
     return _section(f"t-{ticker}", "stocks", *parts)
 
 
+def _stock_row(ticker: str, last: Appearance) -> str:
+    """data-* 供版型內的 JS 搜尋、篩選與排序。"""
+    return (
+        f'<div class="row" data-ticker="{escape(ticker)}" data-stance="{last.stance}" data-seen="{last.episode.index}">'
+        f'{_link(f"t-{ticker}", ticker)}<span class="tag {last.stance}">{STANCE_LABEL[last.stance]}</span>'
+        f"{_muted(_last_seen(last.episode))}</div>"
+    )
+
+
+def _stock_tools() -> str:
+    checks = "".join(f'<label><input type="checkbox" value="{s}"> {label}</label>' for s, label in STANCE_LABEL.items())
+    return (
+        '<div id="stock-tools">'
+        '<input type="search" aria-label="搜尋標的代號" placeholder="搜尋代號，如 NVDA, MU" autocomplete="off" autocapitalize="characters" spellcheck="false">'
+        '<select aria-label="排序"><option value="-1">最後提及：新到舊</option><option value="1">最後提及：舊到新</option></select>'
+        f'<div role="group" aria-label="只看這些看法（不勾選為全部）">{checks}</div></div>'
+    )
+
+
 def _stocks(data: SiteData) -> list[str]:
-    rows = [
-        _row(_link(f"t-{t}", t), f'<span class="tag">{STANCE_LABEL[h[-1].stance]}</span>', _muted(_last_seen(h[-1].episode)))
-        for t, h in data.stocks.items()
-    ]
-    out = [_section("stocks", "stocks", "<h1>標的</h1>", *(rows or ["<p>尚無標的。</p>"]))]
+    rows = [_stock_row(t, h[-1]) for t, h in data.stocks.items()]
+    content = [_stock_tools(), '<div id="stock-rows">', *rows, "</div>", '<p id="stock-empty" role="status"></p>'] if rows else ["<p>尚無標的。</p>"]
+    out = [_section("stocks", "stocks", "<h1>標的</h1>", *content)]
     return out + [_stock_page(t, h, data.reports) for t, h in data.stocks.items()]
 
 

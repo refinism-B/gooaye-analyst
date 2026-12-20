@@ -136,6 +136,18 @@ def test_stock_page(tmp_path):
     assert 'href="#r-2026-12-10"' in page and "EP3 23:15" in page
 
 
+def test_stock_list_rows_and_tools(tmp_path):
+    page = section(site(tmp_path), "stocks")
+    assert '<div class="row" data-ticker="NVDA" data-stance="cautious" data-seen="2">' in page
+    assert '<span class="tag cautious">謹慎</span>' in page and '<span class="tag neutral">中性</span>' in page
+    assert re.findall(r'type="checkbox" value="(\w+)"', page) == ["bullish", "bearish", "neutral", "cautious"]
+
+
+def test_stock_list_empty_has_no_tools(tmp_path):
+    page = section(site(tmp_path, eps=[], report=None), "stocks")
+    assert "尚無標的" in page and "stock-tools" not in page
+
+
 def test_sector_page_newest_first(tmp_path):
     page = section(site(tmp_path), "sectors")
     assert page.index("EP3 產業") < page.index("EP1 產業") and "EP3 08:20" in page

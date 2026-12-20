@@ -31,7 +31,7 @@ nav a[aria-current="page"] { color: var(--fg); font-weight: 600; border-color: v
 section { scroll-margin-top: 6rem; } /* 帶 # 開啟時，避免標題被固定的導覽列蓋住 */
 main { max-width: var(--col); margin: 0 auto; padding: 1rem 1rem 4rem; }
 a { color: var(--accent); text-underline-offset: .2em; }
-a:focus-visible, #theme:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a:focus-visible, #theme:focus-visible, #stock-tools :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 h1 { font-size: 1.5rem; line-height: 1.4; margin: .5rem 0 1rem; }
 h2 { font-size: 1.25rem; line-height: 1.4; margin: 2.25rem 0 .5rem; }
 h3 { font-size: 1.05rem; line-height: 1.5; margin: 1.5rem 0 .25rem; }
@@ -41,6 +41,14 @@ li { margin: .3rem 0; }
 blockquote { margin: 1rem 0; color: var(--muted); font-size: .9rem; }
 .muted { color: var(--muted); font-size: .9rem; }
 .tag { display: inline-block; margin-left: .4rem; padding: 0 .5rem; border-radius: 4px; background: var(--tag); font-size: .85rem; font-weight: 400; }
+/* 台股慣例：紅漲綠跌。底色深淺模式共用，配白字 */
+.tag.bullish { background: #b3261e; color: #fff; }
+.tag.bearish, .tag.cautious { background: #1e7a46; color: #fff; }
+.tag.neutral { background: #4f565e; color: #fff; }
+#stock-tools, #stock-tools div { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+#stock-tools input[type="search"], #stock-tools select { padding: .35rem .6rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg); font: inherit; }
+#stock-tools input[type="search"] { flex: 1 1 14rem; min-width: 0; }
+#stock-tools label { white-space: nowrap; cursor: pointer; }
 .row { border-bottom: 1px solid var(--line); padding: .7rem 0; }
 .row > a:first-child { font-weight: 600; }
 .notice { margin: 1rem 0; padding: .5rem .9rem; background: var(--tag); border-radius: 4px; }
@@ -79,6 +87,24 @@ themeBtn.addEventListener('click', () => {
   setTheme(t);
   try { localStorage.setItem('theme', t); } catch (e) {}
 });
+// 標的頁：代號搜尋（完全相符，可多檔）、看法篩選（不勾選為全部）、依最後提及排序
+const stockTools = document.getElementById('stock-tools');
+if (stockTools) {
+  const box = document.getElementById('stock-rows');
+  const rows = [...box.children];
+  const applyStocks = () => {
+    const codes = stockTools.querySelector('[type=search]').value.toUpperCase().replaceAll('-', '.').split(/[,，、\s]+/).filter(Boolean);
+    const stances = [...stockTools.querySelectorAll(':checked[type=checkbox]')].map(c => c.value);
+    const dir = Number(stockTools.querySelector('select').value);
+    rows.forEach(r => {
+      r.hidden = (codes.length > 0 && !codes.includes(r.dataset.ticker)) || (stances.length > 0 && !stances.includes(r.dataset.stance));
+    });
+    box.append(...[...rows].sort((a, b) => dir * (a.dataset.seen - b.dataset.seen)));
+    document.getElementById('stock-empty').textContent = rows.every(r => r.hidden) ? '查無資料' : '';
+  };
+  stockTools.addEventListener('input', applyStocks);
+  applyStocks(); // 重新整理時瀏覽器可能保留上次的輸入
+}
 // Apps Script 把網頁放在 iframe 內，返回鍵要靠官方 history API；本機直接開檔則用 hash
 const gs = window.google && google.script && google.script.history;
 function show(id) {
