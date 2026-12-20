@@ -15,7 +15,8 @@ log = logging.getLogger(__name__)
 STANCE_LABEL = {"bullish": "看多", "bearish": "看空", "neutral": "中性", "cautious": "謹慎"}
 REPORT_NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_biweekly_report(?:_(\d+))?\.md$")
 COVERAGE_RE = re.compile(r"（共 \d+ 集：([^）]+)）")
-WATCHLIST_RE = re.compile(r"^##\s*四.*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
+# 只在下一個編號章節或來源清單結束：模型可能把第四章的三個分組也寫成 ##
+WATCHLIST_RE = re.compile(r"^##\s*四[^\n]*\n(.*?)(?=^##\s*(?:[一二三五六七八九十]+、|聯網來源)|\Z)", re.MULTILINE | re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -57,7 +58,7 @@ class SiteData:
 
 def extract_watchlist(report_text: str) -> str | None:
     m = WATCHLIST_RE.search(report_text)
-    return m.group().strip() if m else None
+    return m.group().strip() if m and m.group(1).strip() else None
 
 
 def report_header(report_text: str) -> str:

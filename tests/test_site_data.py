@@ -127,3 +127,17 @@ def test_extract_watchlist():
     assert extract_watchlist(t) == "## 四、潛在布局與觀察清單\n### 合理\n- NVDA"
     assert extract_watchlist("# T\n\n## 一、主軸\n") is None
     assert report_header(t) == "- 日期"
+
+
+def test_watchlist_groups_written_as_h2_are_kept():
+    t = "## 四、潛在布局與觀察清單\n\n## 邏輯成立且位階合理\n- NVDA\n\n## 風險升高\n- MU\n\n## 聯網來源\n- s\n"
+    got = extract_watchlist(t)
+    assert "- NVDA" in got and "- MU" in got and "聯網來源" not in got
+
+
+def test_watchlist_stops_at_next_numbered_chapter():
+    assert "附註" not in extract_watchlist("## 四、觀察清單\n- NVDA\n\n## 五、附註\n- x\n")
+
+
+def test_empty_watchlist_is_none():
+    assert extract_watchlist("## 四、潛在布局與觀察清單\n\n## 聯網來源\n- s\n") is None

@@ -42,9 +42,13 @@ blockquote { margin: 1rem 0; color: var(--muted); font-size: .9rem; }
 .tag { display: inline-block; margin-left: .4rem; padding: 0 .5rem; border-radius: 4px; background: var(--tag); font-size: .85rem; font-weight: 400; }
 .row { border-bottom: 1px solid var(--line); padding: .7rem 0; }
 .row > a:first-child { font-weight: 600; }
+.notice { margin: 1rem 0; padding: .5rem .9rem; background: var(--tag); border-radius: 4px; }
+.notice .tag { background: var(--bg); }
 .table-wrap { overflow-x: auto; margin: 1rem 0; }
 table { border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
-th, td { border-bottom: 1px solid var(--line); padding: .4rem .7rem; text-align: left; white-space: nowrap; }
+th, td { border-bottom: 1px solid var(--line); padding: .4rem .7rem; text-align: left; }
+th { white-space: nowrap; }
+td { min-width: 4.5em; overflow-wrap: break-word; vertical-align: top; }
 </style>
 </head>
 <body>

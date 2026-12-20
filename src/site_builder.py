@@ -21,9 +21,30 @@ TEMPLATE = Path(__file__).with_name("site_template.html")
 # ---------- Markdown（LLM 文字不可信：停用原始 HTML 與圖片，連結只收 http／https） ----------
 
 def _text(renderer, tokens, idx, options, env) -> str:
-    s = re.sub(r"&lt;br\s*/?&gt;", "<br>", escape(tokens[idx].content))
-    # CommonMark 不認得緊接中文字的粗體結尾（如 **「看多」**的），殘留的 ** 在此補救
-    return re.sub(r"\*\*([^*]+?)\*\*", r"<strong>\1</strong>", s)
+    return re.sub(r"&lt;br\s*/?&gt;", "<br>", escape(tokens[idx].content), flags=re.IGNORECASE)
+
+
+def _bold(state, silent: bool) -> bool:
+    """直接配對 **…**。CommonMark 的規則在標點緊鄰中文字時（如 **「看多」**的）會配錯或不配對。"""
+    src, start = state.src, state.pos + 2
+    if not src.startswith("**", state.pos):
+        return False
+    end = src.find("**", start, state.posMax)
+    while end > 0 and src[end - 1] == "\\":  # 跳過已跳脫的 \*\*
+        end = src.find("**", end + 1, state.posMax)
+    if end <= start or src[start].isspace() or src[end - 1].isspace():
+        return False
+    if src.startswith("***", end) and end + 3 <= state.posMax:  # ***粗斜體***：多的 * 留給內層
+        end += 1
+    if not silent:
+        pos_max = state.posMax
+        state.push("strong_open", "strong", 1)
+        state.pos, state.posMax = start, end
+        state.md.inline.tokenize(state)
+        state.posMax = pos_max
+        state.push("strong_close", "strong", -1)
+    state.pos = end + 2
+    return True
 
 
 def _link_open(renderer, tokens, idx, options, env) -> str:
@@ -34,6 +55,7 @@ def _link_open(renderer, tokens, idx, options, env) -> str:
 
 _md = MarkdownIt("commonmark", {"html": False}).enable("table").disable("image")
 _md.validateLink = lambda url: url.startswith(("http://", "https://"))
+_md.inline.ruler.before("emphasis", "bold_cjk", _bold)
 _md.add_render_rule("text", _text)
 _md.add_render_rule("link_open", _link_open)
 _md.add_render_rule("table_open", lambda *a: '<div class="table-wrap"><table>\n')
@@ -89,13 +111,32 @@ def _changes(report: ReportDoc, stocks: dict[str, list[Appearance]]) -> str:
     return "<h2>本期標的變化</h2>\n" + "\n".join(rows) if rows else ""
 
 
+def _newer_notice(report: ReportDoc, data: SiteData) -> str:
+    """報告之後又有新集數時提醒，避免把報告當時的立場當成現在的。"""
+    covered = [e.index for e in data.episodes if e.code in report.codes]
+    newer = [e for e in data.episodes if covered and e.index > max(covered)]
+    if not newer:
+        return ""
+    out = f"<p>此報告之後另有 {len(newer)} 集未納入：{'、'.join(_link(f'e-{e.code}', e.code) for e in newer)}</p>"
+    changed = []
+    for ticker, history in data.stocks.items():
+        in_report = [a for a in history if a.episode.code in report.codes]
+        last = history[-1]
+        if in_report and last.episode.index > max(covered) and last.stance != in_report[-1].stance:
+            change = f"{STANCE_LABEL[in_report[-1].stance]} → {STANCE_LABEL[last.stance]}"
+            changed.append(f'{_link(f"t-{ticker}", ticker)}<span class="tag">{change}</span>（{escape(last.episode.code)}）')
+    if changed:
+        out += f"<p>其中立場已改變：{'、'.join(changed)}</p>"
+    return f'<div class="notice">{out}</div>'
+
+
 def _home(data: SiteData) -> str:
     if data.reports:
         r = data.reports[0]
         watchlist = extract_watchlist(r.text)
         content = f"{report_header(r.text)}\n\n{watchlist}" if watchlist else r.text  # 找不到第四章就放整份
         return _section(
-            "home", "home", "<h1>最新雙週報告</h1>" if watchlist else "", render_markdown(content),
+            "home", "home", "<h1>最新雙週報告</h1>" if watchlist else "", _newer_notice(r, data), render_markdown(content),
             _changes(r, data.stocks), f"<p>{_link(f'r-{r.id}', '看完整報告')}</p>",
         )
     if data.episodes:
@@ -117,7 +158,7 @@ def _episodes(data: SiteData) -> list[str]:
 
 
 def _last_seen(e: EpisodeDoc) -> str:
-    return f"最後提及：{e.code}（{e.published:%m/%d}）"
+    return f"最後提及：{e.code}（{e.published:%Y/%m/%d}）"
 
 
 def _stock_page(ticker: str, history: list[Appearance], reports: list[ReportDoc]) -> str:

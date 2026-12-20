@@ -1,5 +1,6 @@
 import re
 
+import pytest
 from test_site_data import make_data
 
 from src.site_builder import build_site, render_markdown, render_site
@@ -39,6 +40,23 @@ def test_markdown_cjk_bold_and_br():
     assert "1<br>2" in out and 'class="table-wrap"' in out
 
 
+@pytest.mark.parametrize("src, want", [
+    ("**輝達（NVDA）**與**美光（MU）**都漲", "<strong>輝達（NVDA）</strong>與<strong>美光（MU）</strong>都漲"),
+    ("**「看多」**改為**「謹慎」**", "<strong>「看多」</strong>改為<strong>「謹慎」</strong>"),
+    ("**講者觀點：**看多，但認為**短線過熱**，", "<strong>講者觀點：</strong>看多，但認為<strong>短線過熱</strong>，"),
+    ("**毛利率 75%（`EP719 23:15`）**仍在高檔", "<strong>毛利率 75%（<code>EP719 23:15</code>）</strong>仍在高檔"),
+    ("***重點***與 2 ** 3", "<strong><em>重點</em></strong>與 2 ** 3"),
+    (r"\*\*原文\*\*", "**原文**"),
+    ("**[路透](https://r.com)**報導", '<strong><a href="https://r.com" target="_blank" rel="noopener noreferrer">路透</a></strong>報導'),
+])
+def test_markdown_bold_next_to_cjk(src, want):
+    assert render_markdown(src) == f"<p>{want}</p>\n"
+
+
+def test_markdown_uppercase_br():
+    assert "1<br>2" in render_markdown("| a |\n|---|\n| 1<BR/>2 |\n")
+
+
 def test_markdown_blocks_untrusted():
     out = render_markdown("<script>x</script> [a](javascript:x) ![p](https://e.com/p.png) [ok](https://r.com)")
     assert "<script" not in out and 'href="javascript' not in out and "<img" not in out
@@ -66,7 +84,20 @@ def test_home_shows_watchlist_then_changes(tmp_path):
 def test_home_changes_only_cover_report_period(tmp_path):
     eps = [*EPS, ("EP4", "2026-11-11", [("TSM", "bullish"), ("NVDA", "bullish")])]
     home = section(site(tmp_path, eps), "home")
-    assert "TSM" not in home and "EP4" not in home and "EP3" in home
+    changes = home[home.index("本期標的變化"):]
+    assert "TSM" not in changes and "EP4" not in changes and "EP3" in changes
+
+
+def test_home_flags_episodes_after_report(tmp_path):
+    eps = [*EPS, ("EP4", "2026-11-11", [("NVDA", "bearish"), ("MU", "neutral")]), ("EP5", "2026-11-15", [])]
+    home = section(site(tmp_path, eps), "home")
+    notice = home[:home.index("觀察重點")]
+    assert "此報告之後另有 2 集未納入" in notice and 'href="#e-EP4"' in notice and 'href="#e-EP5"' in notice
+    assert "謹慎 → 看空" in notice and 'href="#t-NVDA"' in notice and "t-MU" not in notice
+
+
+def test_home_no_notice_when_report_is_current(tmp_path):
+    assert "未納入" not in section(site(tmp_path), "home")
 
 
 def test_home_without_chapter_four_shows_full_report(tmp_path):
@@ -101,7 +132,7 @@ def test_all_history_reachable(tmp_path):
 
 def test_stock_page(tmp_path):
     page = section(site(tmp_path), "t-NVDA")
-    assert "最後提及：EP3（11/08）" in page and page.index("EP3 NVDA 論點") < page.index("EP1 NVDA 論點")
+    assert "最後提及：EP3（2026/11/08）" in page and page.index("EP3 NVDA 論點") < page.index("EP1 NVDA 論點")
     assert 'href="#r-2026-12-10"' in page and "EP3 23:15" in page
 
 
