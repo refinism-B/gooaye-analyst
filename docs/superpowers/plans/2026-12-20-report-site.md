@@ -17,7 +17,7 @@
 - LLM 與 RSS 文字一律不可信：Markdown 停用原始 HTML，其餘文字用 `html.escape`。連結只接受 http／https，並加 `target="_blank" rel="noopener noreferrer"`。
 - 網頁不載入任何外部資源（含圖片、字型、CDN）。
 - 立場顯示：bullish 看多、bearish 看空、neutral 中性、cautious 謹慎。
-- 介面文字用台灣繁體中文。手機（375px）與桌面可讀，支援深淺色。
+- 介面文字用台灣繁體中文。手機（375px）與桌面可讀。預設深色，附深／淺色切換按鈕。
 - 單元測試不連網。測試指令：`.venv/bin/pytest -q`（基準：92 passed）。
 - repo 是公開的：真實報告、摘要、Apps Script 網址都不得 commit。
 - 在分支 `feat/report-site` 上工作；不 push、不部署，這兩件由使用者決定。
