@@ -51,6 +51,10 @@ class Config:
     def reports_dir(self) -> Path:
         return self.data_dir / "reports"
 
+    @property
+    def site_dir(self) -> Path:
+        return self.data_dir / "site"
+
     def require_api_key(self) -> None:
         if not self.gemini_api_key:
             raise RuntimeError("缺少 GEMINI_API_KEY（非 DRY_RUN 必填）。")
