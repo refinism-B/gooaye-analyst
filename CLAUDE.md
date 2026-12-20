@@ -71,6 +71,7 @@
 - [x] 補齊單元測試
 - [ ] 完成本機單集端對端測試
 - [x] 檢視並對齊 `colab/runner.ipynb`
+- [x] 實作閱讀網站（`src/site_data.py`、`src/site_builder.py`、`apps_script/`）
 
 ## 4. 系統架構與目錄結構
 
@@ -82,7 +83,8 @@ Google Drive / MyDrive / GooayeAnalyst /
     ├── state.json               # 進度與歷史錨點紀錄
     ├── transcripts/             # 完整繁中逐字稿（如 EP721_transcript.txt）
     ├── episodes/                # 單集產出（EP721_summary.md、EP721_structured.json）
-    └── reports/                 # 雙週美股驗證報告（如 2026-12-10_biweekly_report.md）
+    ├── reports/                 # 雙週美股驗證報告（如 2026-12-10_biweekly_report.md）
+    └── site/index.html          # 閱讀網站（每次執行重建，由 Apps Script 顯示）
 ```
 
 ### GitHub Repo 目錄結構（待建置）
@@ -94,6 +96,7 @@ gooaye-analyst/
 ├── main.py                      # 流程總調度入口
 ├── colab/
 │   └── runner.ipynb             # Colab 啟動器正本
+├── apps_script/                 # 閱讀網站的 Google 網頁應用程式（部署步驟見其 README.md）
 ├── src/
 │   ├── __init__.py
 │   ├── config.py                # 環境變數、RSS URL、模型名稱與路徑設定
@@ -103,7 +106,10 @@ gooaye-analyst/
 │   ├── transcriber.py           # faster-whisper GPU 轉錄 + OpenCC 繁中轉換
 │   ├── llm.py                   # Gemini 呼叫薄封裝（重試、結構化輸出、Grounding）
 │   ├── episode_analyzer.py      # 階段 3：單集摘要與結構化抽取
-│   └── market_verifier.py       # 階段 4：yfinance 量化數據 + 雙週聯網驗證報告
+│   ├── market_verifier.py       # 階段 4：yfinance 量化數據 + 雙週聯網驗證報告
+│   ├── site_data.py             # 階段 5：讀檔並計算標的變化標記
+│   ├── site_builder.py          # 階段 5：產生單一 HTML 檔
+│   └── site_template.html       # 階段 5：版型（CSS、切頁與深淺色 JS）
 └── tests/
     ├── test_rss_watermark.py    # 初次 8 集、後續補跑、watermark 那集失敗可重跑
     ├── test_schemas.py          # ticker 驗證與狀態檔相容性
@@ -183,6 +189,11 @@ gooaye-analyst/
     4. 潛在布局與觀察清單（分三組：邏輯成立且位階合理 / 邏輯成立但短線漲多 / 風險升高或出現反證；使用者最重視的章節，維持完整不精簡）
   - 2026-12-18 使用者決定：第一、三章精簡條列以縮短閱讀時間與 output token，第四章維持完整。
   - 第 3、4 章的每個論點標註出處（如 `EP719 23:15`）；聯網查到的外部資訊附來源連結（取自 grounding metadata）。
+
+### 階段 5：閱讀網站（`site_builder.py`）
+- 每次執行最後重建 `site/index.html`（`DRY_RUN` 除外，無新集數也重建）；失敗只回傳 1 並保留舊網頁，不影響 state。
+- 網站**不放逐字稿**，只能本人存取；LLM 與 RSS 文字一律跳脫，不載入外部資源。真實網址與資料夾 ID 不得進 repo。
+- 設計與變化標記規則見 `docs/superpowers/specs/2026-12-20-report-site-design.md`，部署見 `apps_script/README.md`。
 
 ## 7. 核心資料結構規格
 

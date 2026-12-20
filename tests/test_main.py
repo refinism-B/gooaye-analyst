@@ -81,3 +81,43 @@ def test_failure_isolated_exit_1_then_rerun_picks_up_only_failed(tmp_path, monke
 def test_main_returns_nonzero_on_unhandled_exception(monkeypatch):
     monkeypatch.setattr(app, "load_config", lambda: (_ for _ in ()).throw(RuntimeError("x")))
     assert app.main() == 2
+
+
+def _run_all(tmp_path, monkeypatch) -> Config:
+    """處理完 fixture 內全部集數，之後再執行就沒有新集數。"""
+    patch_feed(monkeypatch)
+    monkeypatch.setattr(app, "GeminiClient", FakeClient)
+    monkeypatch.setattr(app, "Transcriber", FakeTranscriber)
+    monkeypatch.setattr(app, "run_biweekly_report", lambda *a: Path("r"))
+
+    def fake_ensure(cfg, ep, tr):
+        p = cfg.transcripts_dir / f"{ep.episode_code}_transcript.txt"
+        p.write_text("[00:01] x\n", encoding="utf-8")
+        return p
+
+    monkeypatch.setattr(app, "ensure_transcript", fake_ensure)
+    cfg = cfg_for(tmp_path)
+    assert app.run(cfg) == 0
+    return cfg
+
+
+def test_site_built_even_without_new_episodes(tmp_path, monkeypatch):
+    cfg = _run_all(tmp_path, monkeypatch)
+    index = tmp_path / "site" / "index.html"
+    index.unlink()
+    assert app.run(cfg) == 0
+    assert "t-NVDA" in index.read_text(encoding="utf-8")
+
+
+def test_site_failure_returns_1_and_keeps_state_and_old_page(tmp_path, monkeypatch):
+    cfg = _run_all(tmp_path, monkeypatch)
+    index = tmp_path / "site" / "index.html"
+    old, n = index.read_text(encoding="utf-8"), len(load_state(tmp_path).processed_episodes)
+
+    def boom(cfg, state):
+        raise OSError(5, "I/O error")
+
+    monkeypatch.setattr(app, "build_site", boom)
+    assert app.run(cfg) == 1
+    assert len(load_state(tmp_path).processed_episodes) == n == 8
+    assert index.read_text(encoding="utf-8") == old

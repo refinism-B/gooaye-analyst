@@ -1,4 +1,4 @@
-"""流程總調度：RSS -> 轉錄 -> 單集分析 -> 雙週報告。python -u main.py"""
+"""流程總調度：RSS -> 轉錄 -> 單集分析 -> 雙週報告 -> 閱讀網站。python -u main.py"""
 from __future__ import annotations
 
 import logging
@@ -14,6 +14,7 @@ from src.episode_analyzer import process_episode
 from src.llm import GeminiClient
 from src.market_verifier import run_biweekly_report, should_run_biweekly, today_taipei
 from src.rss_fetcher import RunPlan, fetch_feed_bytes, parse_feed, plan_run
+from src.site_builder import build_site
 from src.state_manager import load_state, mark_processed, save_state
 from src.transcriber import Transcriber, ensure_transcript
 
@@ -106,8 +107,15 @@ def run(cfg: Config) -> int:
     else:
         log.info("階段 4 略過：pending %d 集（未達 4 集且未強制）", n_pending)
 
-    if failed or report_failed:
-        log.error("本輪結束，有失敗：集數 %s；雙週報告失敗=%s", failed, report_failed)
+    site_failed = False
+    try:
+        build_site(cfg, state)
+    except Exception:  # noqa: BLE001 - 網站可隨時重建，不影響已完成的分析與 state
+        log.exception("網站產生失敗，保留舊網頁")
+        site_failed = True
+
+    if failed or report_failed or site_failed:
+        log.error("本輪結束，有失敗：集數 %s；雙週報告失敗=%s；網站失敗=%s", failed, report_failed, site_failed)
         return 1
     log.info("本輪完成。")
     return 0
