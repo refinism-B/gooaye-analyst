@@ -8,8 +8,12 @@ function findSiteFolder() {
   let dir = DriveApp.getRootFolder();
   for (const name of ['GooayeAnalyst', 'data', 'site']) {
     const it = dir.getFoldersByName(name);
-    if (!it.hasNext()) return null;
-    dir = it.next();
+    dir = null;
+    while (it.hasNext() && !dir) {
+      const d = it.next();
+      if (!d.isTrashed()) dir = d; // 查詢結果可能含垃圾桶內的同名項目
+    }
+    if (!dir) return null;
   }
   return dir;
 }
@@ -20,6 +24,7 @@ function doGet() {
   let newest = null;
   for (const it = dir.getFilesByName('index.html'); it.hasNext();) {
     const f = it.next();
+    if (f.isTrashed()) continue;
     if (!newest || f.getLastUpdated() > newest.getLastUpdated()) newest = f;
   }
   if (!newest) return HtmlService.createHtmlOutput('尚未產生網頁，請先執行一次 Colab。');
