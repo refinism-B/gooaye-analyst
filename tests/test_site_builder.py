@@ -190,7 +190,7 @@ def test_stock_page_shows_verdict_date_and_reason(tmp_path):
     nvda, mu = section(html, "t-NVDA"), section(html, "t-MU")
     assert "現況評估（2026-12-10 報告）" in nvda and "短線漲多" in nvda and "NVDA 理由" in nvda
     assert 'href="#r-2026-12-10"' in nvda
-    assert "最新報告未評估此標的" in mu
+    assert "2026-12-10 報告未評估此標的" in mu
 
 
 def test_stock_page_without_verdicts_has_no_section(tmp_path):
@@ -202,3 +202,16 @@ def test_verdict_reason_escaped(tmp_path):
                '{"verdicts": [{"ticker": "NVDA", "group": "risk", "reason": "<script>x</script>"}]}')]
     html = render_site(load_site_data(*make_data(tmp_path, EPS, reports)))
     assert "&lt;script&gt;x" in html and "<script>x" not in html
+
+
+def test_fallback_report_named_by_date_not_latest(tmp_path):
+    reports = [("2026-11-26_biweekly_report.md", REPORT), ("2026-11-26_biweekly_report_verdicts.json", verdict_json(("NVDA", "risk"))),
+               ("2026-12-10_biweekly_report.md", REPORT)]
+    html = render_site(load_site_data(*make_data(tmp_path, EPS, reports)))
+    mu = section(html, "t-MU")
+    assert "2026-11-26 報告未評估此標的" in mu and "最新報告" not in mu
+
+
+def test_stock_list_shows_verdict_report_date(tmp_path):
+    page = section(site_v(tmp_path, ("NVDA", "overextended")), "stocks")
+    assert '<span class="muted">現況評估（2026-12-10 報告）：</span>' in page

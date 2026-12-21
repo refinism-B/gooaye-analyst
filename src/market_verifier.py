@@ -355,6 +355,7 @@ def extract_verdicts(client, model: str, report: Path) -> Path | None:
     kept, seen = [], set()
     for v in res.verdicts:
         t = normalize_ticker(v.ticker)
+        t = t and t.replace("-", ".")  # BRK-B 與 BRK.B 是同一檔，與網站標的鍵一致
         if t is None or t in seen:  # 第四章常在文末用表格重列，同檔只留第一次的分組
             log.warning("現況評估略過 %r（不合法或重複）", v.ticker)
             continue

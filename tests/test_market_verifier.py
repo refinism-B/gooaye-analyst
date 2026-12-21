@@ -183,3 +183,14 @@ def test_latest_report_path_orders_by_day_then_suffix(tmp_path):
         (tmp_path / n).write_text("x", encoding="utf-8")
     assert latest_report_path(tmp_path).name == "2026-12-10_biweekly_report_2.md"
     assert latest_report_path(tmp_path / "none") is None
+
+
+def test_extract_verdicts_dash_and_dot_ticker_are_duplicates(tmp_path):
+    rpt = tmp_path / "2026-12-10_biweekly_report.md"
+    rpt.write_text(CH4_REPORT, encoding="utf-8")
+    client = VerdictClient(ReportVerdicts(verdicts=[
+        StockVerdict(ticker="BRK-B", group="reasonable", reason="分組"),
+        StockVerdict(ticker="BRK.B", group="risk", reason="文末表格"),
+    ]))
+    saved = ReportVerdicts.model_validate_json(mv.extract_verdicts(client, "m", rpt).read_text(encoding="utf-8"))
+    assert [(v.ticker, v.group) for v in saved.verdicts] == [("BRK.B", "reasonable")]

@@ -170,7 +170,7 @@ def _verdict_line(ticker: str, data: SiteData) -> str:
     if r is None:
         return ""
     if (v := data.verdicts.get(ticker)) is None:
-        return _muted("現況評估：最新報告未評估此標的")
+        return _muted(f"現況評估：{r.day} 報告未評估此標的")
     return f"<p>現況評估（{_link(f'r-{r.id}', f'{r.day} 報告')}）：{_verdict_tag(v, r)}　{escape(v.reason)}</p>"
 
 
@@ -205,15 +205,15 @@ def _stock_row(ticker: str, last: Appearance, data: SiteData) -> str:
     )
 
 
-def _checks(name: str, title: str, hint: str, options: dict[str, str]) -> str:
+def _checks(name: str, title: str, options: dict[str, str]) -> str:
     boxes = "".join(f'<label><input type="checkbox" name="{name}" value="{k}"> {v}</label>' for k, v in options.items())
-    return f'<div role="group" aria-label="只看這些{title}（{hint}）"><span class="muted">{title}：</span>{boxes}</div>'
+    return f'<div role="group" aria-label="只看這些{title}（不勾選為全部）"><span class="muted">{title}：</span>{boxes}</div>'
 
 
 def _stock_tools(data: SiteData) -> str:
-    checks = _checks("stance", "講者看法", "不勾選為全部", STANCE_LABEL)
+    checks = _checks("stance", "講者看法", STANCE_LABEL)
     if data.verdict_report is not None:
-        checks += _checks("verdict", "現況評估", f"{data.verdict_report.day} 報告；不勾選為全部", VERDICT_LABEL | {"none": "未評估"})
+        checks += _checks("verdict", f"現況評估（{data.verdict_report.day} 報告）", VERDICT_LABEL | {"none": "未評估"})
     return (
         '<div id="stock-tools">'
         '<input type="search" aria-label="搜尋標的代號" placeholder="搜尋代號，如 NVDA, MU" autocomplete="off" autocapitalize="characters" spellcheck="false">'
