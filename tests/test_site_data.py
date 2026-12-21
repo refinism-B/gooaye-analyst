@@ -141,3 +141,42 @@ def test_watchlist_stops_at_next_numbered_chapter():
 
 def test_empty_watchlist_is_none():
     assert extract_watchlist("## 四、潛在布局與觀察清單\n\n## 聯網來源\n- s\n") is None
+
+
+def verdict_json(*items):
+    return json.dumps({"verdicts": [{"ticker": t, "group": g, "reason": f"{t} 理由"} for t, g in items]}, ensure_ascii=False)
+
+
+NVDA_EP = [("EP1", "2026-11-01", [("NVDA", "bullish"), ("BRK.B", "neutral")])]
+
+
+def test_verdicts_from_latest_report_with_json(tmp_path):
+    d = load_site_data(*make_data(tmp_path, NVDA_EP, [
+        ("2026-11-26_biweekly_report.md", "舊"), ("2026-11-26_biweekly_report_verdicts.json", verdict_json(("NVDA", "reasonable"))),
+        ("2026-12-10_biweekly_report.md", "新"), ("2026-12-10_biweekly_report_verdicts.json", verdict_json(("NVDA", "overextended"))),
+    ]))
+    assert d.verdict_report.day == "2026-12-10"
+    assert d.verdicts["NVDA"].group == "overextended"
+
+
+def test_verdicts_fall_back_when_latest_has_none(tmp_path):
+    d = load_site_data(*make_data(tmp_path, NVDA_EP, [
+        ("2026-11-26_biweekly_report.md", "舊"), ("2026-11-26_biweekly_report_verdicts.json", verdict_json(("NVDA", "risk"))),
+        ("2026-12-10_biweekly_report.md", "新"),
+    ]))
+    assert d.verdict_report.day == "2026-11-26" and d.verdicts["NVDA"].group == "risk"
+
+
+def test_verdicts_corrupt_json_skipped(tmp_path, caplog):
+    d = load_site_data(*make_data(tmp_path, NVDA_EP, [
+        ("2026-12-10_biweekly_report.md", "新"), ("2026-12-10_biweekly_report_verdicts.json", "{"),
+    ]))
+    assert d.verdicts == {} and d.verdict_report is None
+    assert "verdicts" in caplog.text
+
+
+def test_verdict_dash_ticker_matches_stock_key(tmp_path):
+    d = load_site_data(*make_data(tmp_path, NVDA_EP, [
+        ("2026-12-10_biweekly_report.md", "新"), ("2026-12-10_biweekly_report_verdicts.json", verdict_json(("BRK-B", "reasonable"))),
+    ]))
+    assert "BRK.B" in d.stocks and d.verdicts["BRK.B"].group == "reasonable"

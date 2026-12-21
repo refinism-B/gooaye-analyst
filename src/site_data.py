@@ -3,16 +3,17 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 from .config import Config
-from .schemas import EpisodeAnalysis, State, USStockMention, parse_dt
+from .schemas import EpisodeAnalysis, ReportVerdicts, State, StockVerdict, USStockMention, parse_dt
 
 log = logging.getLogger(__name__)
 
 STANCE_LABEL = {"bullish": "看多", "bearish": "看空", "neutral": "中性", "cautious": "謹慎"}
+VERDICT_LABEL = {"reasonable": "位階合理", "overextended": "短線漲多", "risk": "風險升高"}
 REPORT_NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_biweekly_report(?:_(\d+))?\.md$")
 COVERAGE_RE = re.compile(r"（共 \d+ 集：([^）]+)）")
 # 只在下一個編號章節或來源清單結束：模型可能把第四章的三個分組也寫成 ##
@@ -47,6 +48,7 @@ class ReportDoc:
     day: str
     codes: list[str]  # 涵蓋集數；檔頭解析不到時為空
     text: str
+    path: Path
 
 
 @dataclass(frozen=True)
@@ -54,6 +56,8 @@ class SiteData:
     episodes: list[EpisodeDoc]  # 舊到新
     reports: list[ReportDoc]  # 新到舊
     stocks: dict[str, list[Appearance]]  # 每檔舊到新；各檔依最後提及時間新到舊
+    verdicts: dict[str, StockVerdict] = field(default_factory=dict)  # 鍵同 stocks（BRK.B）
+    verdict_report: ReportDoc | None = None  # verdicts 出自哪份報告
 
 
 def extract_watchlist(report_text: str) -> str | None:
@@ -107,7 +111,7 @@ def _load_reports(reports_dir: Path) -> list[ReportDoc]:
         text = path.read_text(encoding="utf-8")
         cov = COVERAGE_RE.search(text)
         codes = [c.strip() for c in cov.group(1).split(",")] if cov else []
-        found.append(((day, n), ReportDoc(day if n == 1 else f"{day}-{n}", day, codes, text)))
+        found.append(((day, n), ReportDoc(day if n == 1 else f"{day}-{n}", day, codes, text, path)))
     return [r for _, r in sorted(found, key=lambda x: x[0], reverse=True)]
 
 
@@ -135,6 +139,22 @@ def _collect_stocks(episodes: list[EpisodeDoc]) -> dict[str, list[Appearance]]:
     return dict(sorted(stocks.items(), key=lambda kv: (-kv[1][-1].episode.index, kv[0])))
 
 
+def _load_verdicts(reports: list[ReportDoc]) -> tuple[dict[str, StockVerdict], ReportDoc | None]:
+    """取最新一份有可用現況評估 JSON 的報告（reports 已新到舊）。"""
+    for r in reports:
+        p = verdicts_path(r.path)
+        try:
+            parsed = ReportVerdicts.model_validate_json(p.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            continue
+        except ValueError as e:
+            log.warning("網站略過損毀的 %s（%s）", p.name, e)
+            continue
+        return {v.ticker.replace("-", "."): v for v in parsed.verdicts}, r
+    return {}, None
+
+
 def load_site_data(cfg: Config, state: State) -> SiteData:
     episodes = _load_episodes(cfg, state)
-    return SiteData(episodes, _load_reports(cfg.reports_dir), _collect_stocks(episodes))
+    reports = _load_reports(cfg.reports_dir)
+    return SiteData(episodes, reports, _collect_stocks(episodes), *_load_verdicts(reports))
