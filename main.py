@@ -12,9 +12,10 @@ from src.config import (
 )
 from src.episode_analyzer import process_episode
 from src.llm import GeminiClient
-from src.market_verifier import run_biweekly_report, should_run_biweekly, today_taipei
+from src.market_verifier import extract_verdicts, run_biweekly_report, should_run_biweekly, today_taipei
 from src.rss_fetcher import RunPlan, fetch_feed_bytes, parse_feed, plan_run
 from src.site_builder import build_site
+from src.site_data import latest_report_path, verdicts_path
 from src.state_manager import load_state, mark_processed, save_state
 from src.transcriber import Transcriber, ensure_transcript
 
@@ -106,6 +107,15 @@ def run(cfg: Config) -> int:
             report_failed = True
     else:
         log.info("階段 4 略過：pending %d 集（未達 4 集且未強制）", n_pending)
+
+    # 最新報告沒有現況評估就抽（新報告、上次失敗、既有報告補抽同一條路）；失敗不算本輪失敗，下次再試
+    rpt = latest_report_path(cfg.reports_dir)
+    if rpt and not verdicts_path(rpt).exists():
+        try:
+            client = client or GeminiClient(cfg.gemini_api_key)
+            extract_verdicts(client, client.pick_model("flash", cfg.verifier_model, FALLBACK_MODEL), rpt)
+        except Exception:  # noqa: BLE001
+            log.exception("現況評估抽取失敗，下次執行重試")
 
     site_failed = False
     try:

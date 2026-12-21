@@ -121,3 +121,39 @@ def test_site_failure_returns_1_and_keeps_state_and_old_page(tmp_path, monkeypat
     assert app.run(cfg) == 1
     assert len(load_state(tmp_path).processed_episodes) == n == 8
     assert index.read_text(encoding="utf-8") == old
+
+
+def _with_report(tmp_path, monkeypatch, verdicts_exist=False):
+    cfg = _run_all(tmp_path, monkeypatch)
+    rpt = cfg.reports_dir / "2026-12-10_biweekly_report.md"
+    rpt.write_text("# t\n\n## 四、潛在布局與觀察清單\n- **NVDA**\n", encoding="utf-8")
+    if verdicts_exist:
+        (cfg.reports_dir / "2026-12-10_biweekly_report_verdicts.json").write_text('{"verdicts": []}', encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(app, "extract_verdicts", lambda client, model, report: calls.append(report))
+    return cfg, rpt, calls
+
+
+def test_verdicts_extracted_for_latest_report_missing_json(tmp_path, monkeypatch):
+    cfg, rpt, calls = _with_report(tmp_path, monkeypatch)
+    assert app.run(cfg) == 0
+    assert calls == [rpt]
+
+
+def test_verdicts_skipped_when_json_exists(tmp_path, monkeypatch):
+    cfg, _, calls = _with_report(tmp_path, monkeypatch, verdicts_exist=True)
+    assert app.run(cfg) == 0
+    assert calls == []
+
+
+def test_verdict_failure_does_not_fail_run(tmp_path, monkeypatch):
+    cfg, _, _ = _with_report(tmp_path, monkeypatch)
+
+    def boom(client, model, report):
+        raise RuntimeError("Gemini 掛了")
+
+    monkeypatch.setattr(app, "extract_verdicts", boom)
+    index = tmp_path / "site" / "index.html"
+    index.unlink()
+    assert app.run(cfg) == 0
+    assert index.exists()
