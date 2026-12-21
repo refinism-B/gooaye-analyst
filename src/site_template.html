@@ -45,10 +45,16 @@ blockquote { margin: 1rem 0; color: var(--muted); font-size: .9rem; }
 .tag.bullish { background: #b3261e; color: #fff; }
 .tag.bearish, .tag.cautious { background: #1e7a46; color: #fff; }
 .tag.neutral { background: #4f565e; color: #fff; }
+/* 現況評估：外框樣式，與講者立場的實心標籤區分 */
+.tag[class*="v-"] { background: none; border: 1px solid currentColor; }
+.tag.v-reasonable { color: light-dark(#155f99, #7cb8ea); }
+.tag.v-overextended { color: light-dark(#9a5b00, #f0b45a); }
+.tag.v-risk { color: light-dark(#6b3d99, #c9a3f0); }
 #stock-tools, #stock-tools div { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 #stock-tools input[type="search"], #stock-tools select { padding: .35rem .6rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg); font: inherit; }
 #stock-tools input[type="search"] { flex: 1 1 14rem; min-width: 0; }
 #stock-tools label { white-space: nowrap; cursor: pointer; }
+#stock-tools [role=group] { flex-basis: 100%; }
 .row { border-bottom: 1px solid var(--line); padding: .7rem 0; }
 .row > a:first-child { font-weight: 600; }
 .notice { margin: 1rem 0; padding: .5rem .9rem; background: var(--tag); border-radius: 4px; }
@@ -87,17 +93,18 @@ themeBtn.addEventListener('click', () => {
   setTheme(t);
   try { localStorage.setItem('theme', t); } catch (e) {}
 });
-// 標的頁：代號搜尋（完全相符，可多檔）、看法篩選（不勾選為全部）、依最後提及排序
+// 標的頁：代號搜尋（完全相符，可多檔）、講者看法與現況評估篩選（各組不勾選為全部，兩組同時成立）、依最後提及排序
 const stockTools = document.getElementById('stock-tools');
 if (stockTools) {
   const box = document.getElementById('stock-rows');
   const rows = [...box.children];
   const applyStocks = () => {
     const codes = stockTools.querySelector('[type=search]').value.toUpperCase().replaceAll('-', '.').split(/[,，、\s]+/).filter(Boolean);
-    const stances = [...stockTools.querySelectorAll(':checked[type=checkbox]')].map(c => c.value);
+    const picked = name => [...stockTools.querySelectorAll(`:checked[name=${name}]`)].map(c => c.value);
+    const stances = picked('stance'), verdicts = picked('verdict');
     const dir = Number(stockTools.querySelector('select').value);
     rows.forEach(r => {
-      r.hidden = (codes.length > 0 && !codes.includes(r.dataset.ticker)) || (stances.length > 0 && !stances.includes(r.dataset.stance));
+      r.hidden = (codes.length > 0 && !codes.includes(r.dataset.ticker)) || (stances.length > 0 && !stances.includes(r.dataset.stance)) || (verdicts.length > 0 && !verdicts.includes(r.dataset.verdict));
     });
     box.append(...[...rows].sort((a, b) => dir * (a.dataset.seen - b.dataset.seen)));
     document.getElementById('stock-empty').textContent = rows.every(r => r.hidden) ? '查無資料' : '';

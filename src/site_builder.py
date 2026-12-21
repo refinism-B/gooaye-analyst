@@ -9,8 +9,8 @@ from pathlib import Path
 from markdown_it import MarkdownIt
 
 from .config import Config
-from .schemas import State
-from .site_data import STANCE_LABEL, Appearance, EpisodeDoc, ReportDoc, SiteData, extract_watchlist, load_site_data, report_header
+from .schemas import State, StockVerdict
+from .site_data import STANCE_LABEL, VERDICT_LABEL, Appearance, EpisodeDoc, ReportDoc, SiteData, extract_watchlist, load_site_data, report_header
 from .state_manager import atomic_write_text
 
 log = logging.getLogger(__name__)
@@ -161,10 +161,24 @@ def _last_seen(e: EpisodeDoc) -> str:
     return f"最後提及：{e.code}（{e.published:%Y/%m/%d}）"
 
 
-def _stock_page(ticker: str, history: list[Appearance], reports: list[ReportDoc]) -> str:
+def _verdict_tag(v: StockVerdict, report: ReportDoc) -> str:
+    return f'<span class="tag v-{v.group}" title="現況評估（{report.day} 報告）">{VERDICT_LABEL[v.group]}</span>'
+
+
+def _verdict_line(ticker: str, data: SiteData) -> str:
+    r = data.verdict_report
+    if r is None:
+        return ""
+    if (v := data.verdicts.get(ticker)) is None:
+        return _muted("現況評估：最新報告未評估此標的")
+    return f"<p>現況評估（{_link(f'r-{r.id}', f'{r.day} 報告')}）：{_verdict_tag(v, r)}　{escape(v.reason)}</p>"
+
+
+def _stock_page(ticker: str, history: list[Appearance], data: SiteData) -> str:
     codes = {a.episode.code for a in history}
-    related = [_link(f"r-{r.id}", _report_label(r)) for r in reports if codes & set(r.codes)]
-    parts = [_back("stocks", "標的"), f"<h1>{escape(ticker)}</h1>", f"<p>{escape(_last_seen(history[-1].episode))}</p>"]
+    related = [_link(f"r-{r.id}", _report_label(r)) for r in data.reports if codes & set(r.codes)]
+    parts = [_back("stocks", "標的"), f"<h1>{escape(ticker)}</h1>", _verdict_line(ticker, data),
+             f"<p>{escape(_last_seen(history[-1].episode))}</p>"]
     if related:
         parts.append(f"<p>相關雙週報告：{'、'.join(related)}</p>")
     for a in reversed(history):
@@ -179,30 +193,40 @@ def _stock_page(ticker: str, history: list[Appearance], reports: list[ReportDoc]
     return _section(f"t-{ticker}", "stocks", *parts)
 
 
-def _stock_row(ticker: str, last: Appearance) -> str:
+def _stock_row(ticker: str, last: Appearance, data: SiteData) -> str:
     """data-* 供版型內的 JS 搜尋、篩選與排序。"""
+    v = data.verdicts.get(ticker)
     return (
-        f'<div class="row" data-ticker="{escape(ticker)}" data-stance="{last.stance}" data-seen="{last.episode.index}">'
+        f'<div class="row" data-ticker="{escape(ticker)}" data-stance="{last.stance}" data-seen="{last.episode.index}"'
+        f' data-verdict="{v.group if v else "none"}">'
         f'{_link(f"t-{ticker}", ticker)}<span class="tag {last.stance}">{STANCE_LABEL[last.stance]}</span>'
+        f'{_verdict_tag(v, data.verdict_report) if v else ""}'
         f"{_muted(_last_seen(last.episode))}</div>"
     )
 
 
-def _stock_tools() -> str:
-    checks = "".join(f'<label><input type="checkbox" value="{s}"> {label}</label>' for s, label in STANCE_LABEL.items())
+def _checks(name: str, title: str, hint: str, options: dict[str, str]) -> str:
+    boxes = "".join(f'<label><input type="checkbox" name="{name}" value="{k}"> {v}</label>' for k, v in options.items())
+    return f'<div role="group" aria-label="只看這些{title}（{hint}）"><span class="muted">{title}：</span>{boxes}</div>'
+
+
+def _stock_tools(data: SiteData) -> str:
+    checks = _checks("stance", "講者看法", "不勾選為全部", STANCE_LABEL)
+    if data.verdict_report is not None:
+        checks += _checks("verdict", "現況評估", f"{data.verdict_report.day} 報告；不勾選為全部", VERDICT_LABEL | {"none": "未評估"})
     return (
         '<div id="stock-tools">'
         '<input type="search" aria-label="搜尋標的代號" placeholder="搜尋代號，如 NVDA, MU" autocomplete="off" autocapitalize="characters" spellcheck="false">'
         '<select aria-label="排序"><option value="-1">最後提及：新到舊</option><option value="1">最後提及：舊到新</option></select>'
-        f'<div role="group" aria-label="只看這些看法（不勾選為全部）">{checks}</div></div>'
+        f"{checks}</div>"
     )
 
 
 def _stocks(data: SiteData) -> list[str]:
-    rows = [_stock_row(t, h[-1]) for t, h in data.stocks.items()]
-    content = [_stock_tools(), '<div id="stock-rows">', *rows, "</div>", '<p id="stock-empty" role="status"></p>'] if rows else ["<p>尚無標的。</p>"]
+    rows = [_stock_row(t, h[-1], data) for t, h in data.stocks.items()]
+    content = [_stock_tools(data), '<div id="stock-rows">', *rows, "</div>", '<p id="stock-empty" role="status"></p>'] if rows else ["<p>尚無標的。</p>"]
     out = [_section("stocks", "stocks", "<h1>標的</h1>", *content)]
-    return out + [_stock_page(t, h, data.reports) for t, h in data.stocks.items()]
+    return out + [_stock_page(t, h, data) for t, h in data.stocks.items()]
 
 
 def _sectors(data: SiteData) -> str:

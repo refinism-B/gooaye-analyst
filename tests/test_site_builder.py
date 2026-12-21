@@ -1,7 +1,7 @@
 import re
 
 import pytest
-from test_site_data import make_data
+from test_site_data import make_data, verdict_json
 
 from src.site_builder import build_site, render_markdown, render_site
 from src.site_data import load_site_data
@@ -138,9 +138,10 @@ def test_stock_page(tmp_path):
 
 def test_stock_list_rows_and_tools(tmp_path):
     page = section(site(tmp_path), "stocks")
-    assert '<div class="row" data-ticker="NVDA" data-stance="cautious" data-seen="2">' in page
+    assert '<div class="row" data-ticker="NVDA" data-stance="cautious" data-seen="2" data-verdict="none">' in page
     assert '<span class="tag cautious">謹慎</span>' in page and '<span class="tag neutral">中性</span>' in page
-    assert re.findall(r'type="checkbox" value="(\w+)"', page) == ["bullish", "bearish", "neutral", "cautious"]
+    assert re.findall(r'type="checkbox" name="stance" value="(\w+)"', page) == ["bullish", "bearish", "neutral", "cautious"]
+    assert 'name="verdict"' not in page  # 沒有評估資料時不出現評估篩選
 
 
 def test_stock_list_empty_has_no_tools(tmp_path):
@@ -163,3 +164,41 @@ def test_build_site_writes_file(tmp_path):
     cfg, state = make_data(tmp_path, EPS)
     assert build_site(cfg, state) == tmp_path / "site" / "index.html"
     assert "EP3 重點" in (tmp_path / "site" / "index.html").read_text(encoding="utf-8")
+
+
+def site_v(tmp_path, *items) -> str:
+    reports = [("2026-12-10_biweekly_report.md", REPORT), ("2026-12-10_biweekly_report_verdicts.json", verdict_json(*items))]
+    return render_site(load_site_data(*make_data(tmp_path, EPS, reports)))
+
+
+def test_stock_row_has_verdict_tag_and_attr(tmp_path):
+    page = section(site_v(tmp_path, ("NVDA", "overextended")), "stocks")
+    nvda = re.search(r'<div class="row" data-ticker="NVDA".*?</div>', page).group()
+    mu = re.search(r'<div class="row" data-ticker="MU".*?</div>', page).group()
+    assert 'data-verdict="overextended"' in nvda and "短線漲多" in nvda
+    assert 'data-verdict="none"' in mu and not any(x in mu for x in ("位階合理", "短線漲多", "風險升高"))
+
+
+def test_stock_tools_has_two_filter_groups(tmp_path):
+    page = section(site_v(tmp_path, ("NVDA", "overextended")), "stocks")
+    assert len(re.findall(r'name="stance"', page)) == 4
+    assert re.findall(r'type="checkbox" name="verdict" value="(\w+)"', page) == ["reasonable", "overextended", "risk", "none"]
+
+
+def test_stock_page_shows_verdict_date_and_reason(tmp_path):
+    html = site_v(tmp_path, ("NVDA", "overextended"))
+    nvda, mu = section(html, "t-NVDA"), section(html, "t-MU")
+    assert "現況評估（2026-12-10 報告）" in nvda and "短線漲多" in nvda and "NVDA 理由" in nvda
+    assert 'href="#r-2026-12-10"' in nvda
+    assert "最新報告未評估此標的" in mu
+
+
+def test_stock_page_without_verdicts_has_no_section(tmp_path):
+    assert "現況評估" not in section(site(tmp_path), "t-NVDA")
+
+
+def test_verdict_reason_escaped(tmp_path):
+    reports = [("2026-12-10_biweekly_report.md", REPORT), ("2026-12-10_biweekly_report_verdicts.json",
+               '{"verdicts": [{"ticker": "NVDA", "group": "risk", "reason": "<script>x</script>"}]}')]
+    html = render_site(load_site_data(*make_data(tmp_path, EPS, reports)))
+    assert "&lt;script&gt;x" in html and "<script>x" not in html

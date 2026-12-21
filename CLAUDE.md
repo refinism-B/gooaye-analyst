@@ -83,7 +83,7 @@ Google Drive / MyDrive / GooayeAnalyst /
     ├── state.json               # 進度與歷史錨點紀錄
     ├── transcripts/             # 完整繁中逐字稿（如 EP721_transcript.txt）
     ├── episodes/                # 單集產出（EP721_summary.md、EP721_structured.json）
-    ├── reports/                 # 雙週美股驗證報告（如 2026-12-10_biweekly_report.md）
+    ├── reports/                 # 雙週美股驗證報告（如 2026-12-10_biweekly_report.md）與其現況評估（*_verdicts.json）
     └── site/index.html          # 閱讀網站（每次執行重建，由 Apps Script 顯示）
 ```
 
@@ -189,9 +189,11 @@ gooaye-analyst/
     4. 潛在布局與觀察清單（分三組：邏輯成立且位階合理 / 邏輯成立但短線漲多 / 風險升高或出現反證；使用者最重視的章節，維持完整不精簡）
   - 2026-12-18 使用者決定：第一、三章精簡條列以縮短閱讀時間與 output token，第四章維持完整。
   - 第 3、4 章的每個論點標註出處（如 `EP719 23:15`）；聯網查到的外部資訊附來源連結（取自 grounding metadata）。
+- **現況評估抽取**（2026-12-21 使用者決定）：每輪若最新報告沒有 `{報告 stem}_verdicts.json`，就以 `VERIFIER_MODEL` 用 Structured Outputs 只讀第四章，把每檔歸入 `reasonable`／`overextended`／`risk` 三組並附一句理由（`market_verifier.extract_verdicts`）。失敗只記 log、不算本輪失敗，下輪重試。
 
 ### 階段 5：閱讀網站（`site_builder.py`）
 - 每次執行最後重建 `site/index.html`（`DRY_RUN` 除外，無新集數也重建）；失敗只回傳 1 並保留舊網頁，不影響 state。
+- 標的旁的「看多／謹慎」是講者立場；「位階合理／短線漲多／風險升高」是現況評估，取自最新有 JSON 的報告。
 - 網站**不放逐字稿**，只能本人存取；LLM 與 RSS 文字一律跳脫，不載入外部資源。真實網址與資料夾 ID 不得進 repo。
 - 設計與變化標記規則見 `docs/superpowers/specs/2026-12-20-report-site-design.md`，部署見 `apps_script/README.md`。
 
