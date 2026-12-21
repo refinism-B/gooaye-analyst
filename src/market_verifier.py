@@ -11,7 +11,8 @@ from urllib.parse import urlparse
 
 from .config import BIWEEKLY_THRESHOLD, MAX_TICKERS_DEEP, Config
 from .llm import GroundingUnavailable
-from .schemas import EpisodeAnalysis, State
+from .schemas import EpisodeAnalysis, ReportVerdicts, State, normalize_ticker
+from .site_data import extract_watchlist, verdicts_path
 from .state_manager import atomic_write_text
 from .utils import with_retry
 
@@ -331,3 +332,35 @@ def run_biweekly_report(
     atomic_write_text(path, text)
     log.info("雙週報告已寫入：%s", path)
     return path
+
+
+VERDICT_SYSTEM = """你會收到一份雙週美股報告的「四、潛在布局與觀察清單」章節原文。請把章節中點名的每一檔美股或美國上市 ETF 依它所在的小標分組：
+- reasonable：邏輯成立且位階合理
+- overextended：邏輯成立但短線漲多
+- risk：風險升高或出現反證
+規則：
+1. 只依提供的原文分組，不新增、不修改判斷；原文沒列的標的不要列。
+2. 同一行或同一格列了多檔（如「NVDA 與 TSM」），拆成各自一筆。
+3. 有美國 ADR 的公司用 ADR 代碼；台股等非美國代碼不要列。
+4. reason 用一句台灣繁體中文，取自原文對該檔的依據。"""
+
+
+def extract_verdicts(client, model: str, report: Path) -> Path | None:
+    """從報告第四章抽出每檔的現況分組，寫成 {報告 stem}_verdicts.json 並回傳路徑；無第四章回 None。"""
+    ch4 = extract_watchlist(report.read_text(encoding="utf-8"))
+    if ch4 is None:
+        log.warning("%s 找不到第四章，不抽取現況評估", report.name)
+        return None
+    res = client.generate_structured(model, ch4, ReportVerdicts, VERDICT_SYSTEM)
+    kept, seen = [], set()
+    for v in res.verdicts:
+        t = normalize_ticker(v.ticker)
+        if t is None or t in seen:  # 第四章常在文末用表格重列，同檔只留第一次的分組
+            log.warning("現況評估略過 %r（不合法或重複）", v.ticker)
+            continue
+        seen.add(t)
+        kept.append(v.model_copy(update={"ticker": t}))
+    out = verdicts_path(report)
+    atomic_write_text(out, ReportVerdicts(verdicts=kept).model_dump_json(indent=2))
+    log.info("現況評估已寫入：%s（%d 檔）", out.name, len(kept))
+    return out

@@ -65,6 +65,18 @@ class USStockMention(BaseModel):
         return n
 
 
+class StockVerdict(BaseModel):
+    ticker: str = Field(description="第四章點名的美股或 ETF 代碼，如 NVDA、BRK.B；有美國 ADR 用 ADR 代碼")
+    group: Literal["reasonable", "overextended", "risk"] = Field(
+        description="第四章的分組：reasonable＝邏輯成立且位階合理、overextended＝邏輯成立但短線漲多、risk＝風險升高或出現反證"
+    )
+    reason: str = Field(description="一句台灣繁體中文，取自第四章對該標的的依據，不新增判斷")
+
+
+class ReportVerdicts(BaseModel):
+    verdicts: list[StockVerdict]
+
+
 class EpisodeAnalysis(BaseModel):
     summary_bullets: list[str] = Field(description="3～5 點單集核心結論")
     macro_view: str = Field(

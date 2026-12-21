@@ -8,7 +8,8 @@ import pytest
 from src import market_verifier as mv
 from src.config import Config
 from src.llm import GroundedResult, GroundingUnavailable
-from src.schemas import EpisodeAnalysis, ProcessedEpisode, State
+from src.schemas import EpisodeAnalysis, ProcessedEpisode, ReportVerdicts, State, StockVerdict
+from src.site_data import latest_report_path
 from src.state_manager import atomic_write_text
 
 
@@ -132,3 +133,53 @@ def test_second_report_same_day_gets_suffix(tmp_path):
     a = mv.run_biweekly_report(cfg, FakeClient(), "m", st, fetch=lambda t: {})
     b = mv.run_biweekly_report(cfg, FakeClient(), "m", st, fetch=lambda t: {})
     assert a != b and b.name.endswith("_2.md") and a.exists()
+
+
+class VerdictClient:
+    def __init__(self, result):
+        self.result, self.prompts = result, []
+
+    def generate_structured(self, model, prompt, schema, system=""):
+        self.prompts.append(prompt)
+        return self.result
+
+
+CH4_REPORT = "# t\n\n## 四、潛在布局與觀察清單\n- **NVDA** 漲多\n\n## 聯網來源\n- [a](<http://x>)\n"
+
+
+def test_extract_verdicts_writes_json_dedup_and_drops_bad(tmp_path):
+    rpt = tmp_path / "2026-12-10_biweekly_report.md"
+    rpt.write_text(CH4_REPORT, encoding="utf-8")
+    client = VerdictClient(ReportVerdicts(verdicts=[
+        StockVerdict(ticker="nvda", group="overextended", reason="漲多"),
+        StockVerdict(ticker="NVDA", group="reasonable", reason="重複"),
+        StockVerdict(ticker="2330", group="risk", reason="台股"),
+    ]))
+    out = mv.extract_verdicts(client, "m", rpt)
+    assert out == tmp_path / "2026-12-10_biweekly_report_verdicts.json"
+    saved = ReportVerdicts.model_validate_json(out.read_text(encoding="utf-8"))
+    assert [(v.ticker, v.group) for v in saved.verdicts] == [("NVDA", "overextended")]
+    assert "潛在布局" in client.prompts[0] and "聯網來源" not in client.prompts[0]
+
+
+def test_extract_verdicts_no_chapter_four_skips_llm(tmp_path):
+    rpt = tmp_path / "2026-12-10_biweekly_report.md"
+    rpt.write_text("# t\n\n## 一、主軸\n內容\n", encoding="utf-8")
+    client = VerdictClient(ReportVerdicts(verdicts=[]))
+    assert mv.extract_verdicts(client, "m", rpt) is None
+    assert client.prompts == [] and not list(tmp_path.glob("*.json"))
+
+
+def test_extract_verdicts_empty_list_still_written(tmp_path):
+    rpt = tmp_path / "2026-12-10_biweekly_report.md"
+    rpt.write_text(CH4_REPORT, encoding="utf-8")
+    out = mv.extract_verdicts(VerdictClient(ReportVerdicts(verdicts=[])), "m", rpt)
+    assert ReportVerdicts.model_validate_json(out.read_text(encoding="utf-8")).verdicts == []
+
+
+def test_latest_report_path_orders_by_day_then_suffix(tmp_path):
+    for n in ("2026-12-10_biweekly_report.md", "2026-12-10_biweekly_report_2.md",
+              "2026-11-26_biweekly_report.md", "2026-12-10_biweekly_report_verdicts.json"):
+        (tmp_path / n).write_text("x", encoding="utf-8")
+    assert latest_report_path(tmp_path).name == "2026-12-10_biweekly_report_2.md"
+    assert latest_report_path(tmp_path / "none") is None

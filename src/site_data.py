@@ -80,15 +80,30 @@ def _load_episodes(cfg: Config, state: State) -> list[EpisodeDoc]:
     return docs
 
 
+def _report_key(path: Path) -> tuple[str, int] | None:
+    """報告檔的排序鍵 (日期, 同日序號)；不是報告檔回 None。"""
+    m = REPORT_NAME_RE.match(path.name)
+    return (m.group(1), int(m.group(2) or 1)) if m else None
+
+
+def latest_report_path(reports_dir: Path) -> Path | None:
+    if not reports_dir.exists():
+        return None
+    return max((p for p in reports_dir.iterdir() if _report_key(p)), key=_report_key, default=None)
+
+
+def verdicts_path(report: Path) -> Path:
+    return report.with_name(report.stem + "_verdicts.json")
+
+
 def _load_reports(reports_dir: Path) -> list[ReportDoc]:
     if not reports_dir.exists():
         return []
     found = []
     for path in reports_dir.iterdir():
-        m = REPORT_NAME_RE.match(path.name)
-        if not m:
+        if not (key := _report_key(path)):
             continue
-        day, n = m.group(1), int(m.group(2) or 1)
+        day, n = key
         text = path.read_text(encoding="utf-8")
         cov = COVERAGE_RE.search(text)
         codes = [c.strip() for c in cov.group(1).split(",")] if cov else []
